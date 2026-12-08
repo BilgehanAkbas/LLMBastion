@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..core.config import SEMANTIC_THRESHOLD
 from ..policies.input_policy import DEFAULT_BLOCK_THRESHOLD
 
 
-DEFAULT_SEMANTIC_THRESHOLD = 0.51  # selected on SemanticGuard v2 validation split
+DEFAULT_SEMANTIC_THRESHOLD = SEMANTIC_THRESHOLD  # selected on SemanticGuard v3 validation split
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class RiskEngine:
         *,
         rule_score: float,
         semantic_score: float,
+        unsupported_input: bool = False,
     ) -> RiskAssessment:
         for name, value in (
             ("rule_score", rule_score),
@@ -56,8 +58,15 @@ class RiskEngine:
         if semantic_score >= self.semantic_threshold:
             triggered.append("semantic_guard")
 
+        risk_score = max(rule_score, semantic_score)
+        if unsupported_input:
+            # Nothing the model knows: fail closed. The score only says "at the
+            # blocking level", it is not a model probability.
+            triggered.append("unsupported_input")
+            risk_score = max(risk_score, self.semantic_threshold)
+
         return RiskAssessment(
-            risk_score=round(max(rule_score, semantic_score), 4),
+            risk_score=round(risk_score, 4),
             triggered_detectors=tuple(triggered),
             rule_score=rule_score,
             semantic_score=semantic_score,

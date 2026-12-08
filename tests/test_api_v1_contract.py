@@ -15,6 +15,7 @@ class FakeRuleResult:
 
 class FakeSemanticResult:
     score = 0.1
+    known_terms = None
 
 
 class FakeAssessment:

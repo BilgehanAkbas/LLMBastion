@@ -211,11 +211,17 @@ class ChatRateLimitMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        client_key = (
-            request.client.host
-            if request.client is not None
-            else "unknown"
-        )
+        # Authenticated clients share one budget per key across IPs; behind a
+        # reverse proxy, every client would otherwise share the proxy's IP.
+        api_key_id = getattr(request.state, "api_key_id", None)
+        if api_key_id is not None:
+            client_key = f"api_key:{api_key_id}"
+        else:
+            client_key = (
+                request.client.host
+                if request.client is not None
+                else "unknown"
+            )
 
         try:
             decision = await run_in_threadpool(

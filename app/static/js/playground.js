@@ -282,7 +282,9 @@
                     "assistant",
                     response.status === 429
                         ? "The gateway rate limit was reached."
-                        : "The gateway could not complete this request."
+                        : response.status === 401
+                            ? "This deployment requires an API key, so the public Playground is disabled."
+                            : "The gateway could not complete this request."
                 );
                 assistant.content.appendChild(
                     makeErrorCard(

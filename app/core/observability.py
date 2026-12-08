@@ -21,6 +21,7 @@ _EVENT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # serialized by the structured application logger.
 _ALLOWED_FIELDS = {
     "action",
+    "auth_reason",
     "backend",
     "check",
     "duration_ms",

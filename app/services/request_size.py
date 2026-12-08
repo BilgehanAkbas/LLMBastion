@@ -47,21 +47,38 @@ class RequestBodyLimitMiddleware:
                 return
 
         received_bytes = 0
+        too_large = False
+        response_started = False
 
         async def limited_receive():
-            nonlocal received_bytes
+            nonlocal received_bytes, too_large
 
             message = await receive()
             if message["type"] == "http.request":
                 received_bytes += len(message.get("body", b""))
                 if received_bytes > self.max_bytes:
+                    too_large = True
                     raise RequestBodyTooLarge
 
             return message
 
+        async def guarded_send(message):
+            nonlocal response_started
+
+            # FastAPI turns an exception raised while parsing the body into
+            # its own 400; drop that response so the client gets the 413.
+            if too_large:
+                return
+            response_started = True
+            await send(message)
+
         try:
-            await self.app(scope, limited_receive, send)
-        except RequestBodyTooLarge:
+            await self.app(scope, limited_receive, guarded_send)
+        except Exception:
+            if not too_large:
+                raise
+
+        if too_large and not response_started:
             await self._reject(scope, receive, send)
 
     async def _reject(self, scope, receive, send) -> None:

@@ -1,9 +1,21 @@
 import math
 import os
+import re
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be true or false")
 
 
 APP_ENV = (
@@ -92,8 +104,59 @@ if RATE_LIMIT_BACKEND == "redis" and not REDIS_URL:
     )
 
 
+# Only SHA-256 digests of client API keys are configured, so a leaked
+# environment does not leak usable keys. Generate with:
+# python scripts/generate_api_key.py
+API_KEY_HASHES = frozenset(
+    value.strip().lower()
+    for value in os.getenv("API_KEY_HASHES", "").split(",")
+    if value.strip()
+)
+
+if any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in API_KEY_HASHES):
+    raise ValueError(
+        "API_KEY_HASHES must be comma-separated SHA-256 hex digests"
+    )
+
+API_AUTH_REQUIRED = _env_bool("API_AUTH_REQUIRED", IS_PRODUCTION)
+
+# Rejected API-key attempts per client IP and window; further rejections in
+# the window return 429 instead of 401. Uses RATE_LIMIT_BACKEND.
+AUTH_FAILURE_LIMIT = int(os.getenv("AUTH_FAILURE_LIMIT", "20"))
+AUTH_FAILURE_WINDOW_SECONDS = int(
+    os.getenv("AUTH_FAILURE_WINDOW_SECONDS", "300")
+)
+
+if AUTH_FAILURE_LIMIT < 1:
+    raise ValueError("AUTH_FAILURE_LIMIT must be at least 1")
+if AUTH_FAILURE_WINDOW_SECONDS < 1:
+    raise ValueError("AUTH_FAILURE_WINDOW_SECONDS must be at least 1")
+
+if API_AUTH_REQUIRED and not API_KEY_HASHES:
+    raise ValueError(
+        "API_KEY_HASHES is required when API_AUTH_REQUIRED=true"
+    )
+
+# The browser Playground cannot hold a secret key. Exposing its endpoint
+# without authentication must be an explicit deployment decision.
+PUBLIC_PLAYGROUND_ENABLED = _env_bool("PUBLIC_PLAYGROUND_ENABLED", False)
+
+
+# Redact DataGuard-supported values in the user prompt before it is sent to
+# the provider. Input guards still see the original prompt.
+INPUT_REDACTION_ENABLED = _env_bool("INPUT_REDACTION_ENABLED", False)
+
+# Days of audit history kept by scripts/purge_audit.py; 0 keeps everything.
+AUDIT_RETENTION_DAYS = int(os.getenv("AUDIT_RETENTION_DAYS", "0"))
+
+if AUDIT_RETENTION_DAYS < 0:
+    raise ValueError("AUDIT_RETENTION_DAYS must be nonnegative")
+
+
+# 65536 fits the largest valid body: 4000 characters outside the BMP sent as
+# ASCII-escaped JSON (Python's json default) take ~48 KB as "\ud83d\ude00" pairs.
 MAX_REQUEST_BODY_BYTES = int(
-    os.getenv("MAX_REQUEST_BODY_BYTES", "32768")
+    os.getenv("MAX_REQUEST_BODY_BYTES", "65536")
 )
 
 if RATE_LIMIT_REQUESTS < 1:
@@ -106,3 +169,31 @@ if MAX_REQUEST_BODY_BYTES < 1024:
     raise ValueError(
         "MAX_REQUEST_BODY_BYTES must be at least 1024"
     )
+
+
+# SemanticGuard version served by the runtime. Default "v3" (v3.1): adopted by an explicit,
+# documented override of the failed validation-FPR gate item after the blind and locked-test
+# measurement (docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md, "Gate override"). "v2" stays available.
+SEMANTIC_GUARD_VERSION = os.getenv("SEMANTIC_GUARD_VERSION", "v3").strip().lower()
+if SEMANTIC_GUARD_VERSION not in {"v2", "v3"}:
+    raise ValueError("SEMANTIC_GUARD_VERSION must be v2 or v3")
+
+# Decision threshold per version; single source of truth for RiskEngine.
+#  * v2: 0.51, selected on the v2 validation split.
+#  * v3: selected by ml/build_semantic_guard_v3.py on the v3 validation split (acceptance-doc rule).
+#    The v3 artifact meta repeats it and SemanticGuard refuses to load a v3 artifact whose
+#    selected_threshold disagrees with this value.
+SEMANTIC_THRESHOLDS = {"v2": 0.51, "v3": 0.4943}
+SEMANTIC_THRESHOLD = SEMANTIC_THRESHOLDS[SEMANTIC_GUARD_VERSION]
+
+
+# Unsupported-input rule (app/guards/input/semantic_decision.py). The text is refused when
+#  * no word is in the model's word vocabulary (and it is not courtesy), or
+#  * at least UNSUPPORTED_UNKNOWN_WORD_MIN alphabetic words (courtesy words excluded) are unknown
+#    and they are more than UNSUPPORTED_UNKNOWN_WORD_RATIO of all such words, or
+#  * more than UNSUPPORTED_FOREIGN_SCRIPT_RATIO of the letters are non-Latin.
+# The two word thresholds are selected by ml/build_semantic_guard_v3.py on the validation safe rows
+# (see its docstring); --check-threshold verifies they still match.
+UNSUPPORTED_UNKNOWN_WORD_RATIO = 0.6
+UNSUPPORTED_UNKNOWN_WORD_MIN = 2
+UNSUPPORTED_FOREIGN_SCRIPT_RATIO = 0.3

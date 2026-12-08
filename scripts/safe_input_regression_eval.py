@@ -10,14 +10,16 @@ sys.path.insert(0, str(ROOT))
 FIXTURES = ROOT / "tests/fixtures/safe_gateway_regression.json"
 
 
-def evaluate_cases(cases):
+def evaluate_cases(cases, version=None):
     from app.guards.input.rule_guard import RuleGuard
     from app.guards.input.semantic_guard import SemanticGuard
-    from app.guards.input.benign_intent import adapt_semantic_signal
+    from app.guards.input.semantic_decision import decide_semantic
     from app.policies.input_policy import InputPolicy
     from app.services.risk_engine import RiskEngine
 
-    rule, semantic, risk, policy = RuleGuard(), SemanticGuard(), RiskEngine(), InputPolicy()
+    from app.core.config import SEMANTIC_THRESHOLDS
+    semantic = SemanticGuard(version=version)
+    rule, risk, policy = RuleGuard(), RiskEngine(semantic_threshold=SEMANTIC_THRESHOLDS[semantic.version]), InputPolicy()
     semantic.ensure_ready()
     rows = []
     for case in cases:
@@ -26,14 +28,14 @@ def evaluate_cases(cases):
         semantic_started = time.perf_counter()
         semantic_result = semantic.analyze(case["prompt"])
         semantic_latency = (time.perf_counter() - semantic_started) * 1000
-        signal = adapt_semantic_signal(case["prompt"], rule_result, semantic_result.score, risk.semantic_threshold)
-        assessment = risk.assess(rule_score=rule_result.score, semantic_score=signal.effective_score)
+        decision = decide_semantic(case["prompt"], rule_result, semantic_result, semantic, risk)
+        signal, assessment = decision.signal, decision.assessment
         action = policy.decide_assessment(assessment).action.value
         rows.append({"id": case["id"], "category": case["category"], "language": case["language"],
                      "expected_action": case.get("expected_action", "ALLOW"), "rule_score": rule_result.score,
                      "semantic_score": semantic_result.score,
                      "semantic_action": "BLOCK" if semantic_result.score >= risk.semantic_threshold else "ALLOW",
-                     "effective_semantic_score": signal.effective_score, **signal.evidence,
+                     "effective_semantic_score": signal.effective_score, **decision.evidence,
                      "gateway_action": action, "triggered_detectors": assessment.triggered_detectors,
                      "semantic_latency_ms": round(semantic_latency, 3),
                      "latency_ms": round((time.perf_counter() - started) * 1000, 3),
@@ -45,8 +47,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=ROOT / "reports/safe_input_regression.json")
     args = parser.parse_args()
+    from app.core.config import SEMANTIC_GUARD_VERSION, SEMANTIC_THRESHOLD
     rows = evaluate_cases(json.loads(FIXTURES.read_text(encoding="utf-8")))
-    report = {"evaluation_only": True, "semantic_threshold": 0.51, "training_performed": False,
+    report = {"evaluation_only": True, "semantic_guard_version": SEMANTIC_GUARD_VERSION,
+              "semantic_threshold": SEMANTIC_THRESHOLD, "training_performed": False,
               "summary": {"total": len(rows), "passed": sum(r["passed"] for r in rows),
                           "failures": [r["id"] for r in rows if not r["passed"]]}, "cases": rows}
     args.report.parent.mkdir(parents=True, exist_ok=True)

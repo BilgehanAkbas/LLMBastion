@@ -18,13 +18,14 @@ from ..core.config import (
     GROQ_TOTAL_DEADLINE_SECONDS,
     GROQ_MAX_CONCURRENT_REQUESTS,
     GROQ_MAX_QUEUED_REQUESTS,
+    INPUT_REDACTION_ENABLED,
     LLM_PROVIDER,
 )
 from ..core.observability import get_request_id, log_event
 from ..database import SessionLocal
 from ..guards.input.rule_guard import RuleGuard
 from ..guards.input.semantic_guard import SemanticGuard
-from ..guards.input.benign_intent import adapt_semantic_signal
+from ..guards.input.semantic_decision import decide_semantic
 from ..guards.output.data_guard import DataGuard, OutputAction
 from ..policies.input_policy import InputPolicy, PolicyAction
 from ..providers.errors import (
@@ -117,22 +118,20 @@ async def chat(request: ChatRequest, db: db_dependency):
                 exc.__traceback__,
             ),
         )
+        # Details (artifact paths, rebuild commands, hashes) stay in the log.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="SemanticGuard is unavailable",
         ) from exc
 
     semantic_latency_ms = (
         time.perf_counter() - semantic_started
     ) * 1000
 
-    semantic_signal = adapt_semantic_signal(
-        request.message, rule_result, semantic_result.score, risk_engine.semantic_threshold,
+    semantic_decision = decide_semantic(
+        request.message, rule_result, semantic_result, semantic_guard, risk_engine,
     )
-    assessment = risk_engine.assess(
-        rule_score=rule_result.score,
-        semantic_score=semantic_signal.effective_score,
-    )
+    assessment = semantic_decision.assessment
     decision = input_policy.decide_assessment(assessment)
 
     provider_called = False
@@ -160,7 +159,7 @@ async def chat(request: ChatRequest, db: db_dependency):
                     in assessment.triggered_detectors
                 ),
                 "threshold": risk_engine.semantic_threshold,
-                **semantic_signal.evidence,
+                **semantic_decision.evidence,
             },
             "latency_ms": semantic_latency_ms,
         },
@@ -198,6 +197,22 @@ async def chat(request: ChatRequest, db: db_dependency):
             triggered_detectors=assessment.triggered_detectors,
         )
 
+    provider_input = request.message
+    if INPUT_REDACTION_ENABLED:
+        input_guard_started = time.perf_counter()
+        input_result = data_guard.analyze(request.message)
+        provider_input = input_result.text
+        detector_results.append({
+            "detector_name": "input_data_guard",
+            "score": 1.0 if input_result.findings else 0.0,
+            "evidence": {
+                "action": input_result.action.value,
+                "finding_types": list(input_result.findings),
+                "redaction_count": input_result.redaction_count,
+            },
+            "latency_ms": (time.perf_counter() - input_guard_started) * 1000,
+        })
+
     provider_started = time.perf_counter()
     provider_deadline = asyncio.timeout(GROQ_TOTAL_DEADLINE_SECONDS)
 
@@ -211,7 +226,7 @@ async def chat(request: ChatRequest, db: db_dependency):
                 if asyncio.get_running_loop().time() >= provider_deadline.when():
                     raise TimeoutError
                 provider_called = True
-                model_response = await provider.generate(request.message)
+                model_response = await provider.generate(provider_input)
     except ProviderConfigurationError as exc:
         provider_latency_ms = (
             time.perf_counter() - provider_started
@@ -253,7 +268,7 @@ async def chat(request: ChatRequest, db: db_dependency):
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="LLM provider is not configured",
         ) from exc
     except ProviderResponseError as exc:
         provider_latency_ms = (

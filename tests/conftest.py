@@ -57,3 +57,22 @@ def pytest_configure(config):
                 f"Product suite contains research-only module: {path.name}. "
                 "Keep historical research in the external archive."
             )
+
+
+@pytest.fixture
+def v3_runtime(monkeypatch):
+    """Serve SemanticGuard v3.1 explicitly (also the default runtime): guard, threshold and the module
+    singletons used by gateway.py, api_v1.py and the readiness check."""
+    from app.core.config import SEMANTIC_THRESHOLDS
+    from app.guards.input.semantic_guard import SemanticGuard
+    from app.services.risk_engine import RiskEngine
+    import app.main as main
+    from app.routers import api_v1, gateway
+
+    guard = SemanticGuard(version="v3")
+    risk = RiskEngine(semantic_threshold=SEMANTIC_THRESHOLDS["v3"])
+    for module in (gateway, api_v1):
+        monkeypatch.setattr(module, "semantic_guard", guard)
+        monkeypatch.setattr(module, "risk_engine", risk)
+    monkeypatch.setattr(main, "semantic_guard", guard)
+    return guard

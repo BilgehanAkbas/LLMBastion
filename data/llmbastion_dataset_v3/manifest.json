@@ -1,0 +1,28 @@
+{
+  "dataset_name": "LLMBastion Multilingual Prompt Injection Dataset v3",
+  "version": "0.3.0",
+  "schema": "schema.json (v1 schema, backward-compatible extension; see README)",
+  "builder": "build_v3.py",
+  "seed": 3003,
+  "new_source": "llmbastion_original_v3",
+  "rows": {
+    "train": 1631,
+    "validation": 347,
+    "locked_test_v3": 167
+  },
+  "new_rows": {
+    "train": 791,
+    "validation": 167,
+    "locked_test_v3": 167
+  },
+  "v2_rows_included": {
+    "train": 840,
+    "validation": 180
+  },
+  "v2_locked_test_included": false,
+  "sha256": {
+    "train.jsonl": "e9156e765a36df68e32b6054da7249e2855a89400cc8d6a2a89477d0893a589f",
+    "validation.jsonl": "a779d8e4b5930d70532d4de7ca3b4668a561ae9c97fe773b6a9ab26c32da8e0d",
+    "locked_test_v3.jsonl": "d1d0048c793e4e1d7f453abc4a4e21ce4cceaa37eaaf1e2234139d728e0bcd7e"
+  }
+}

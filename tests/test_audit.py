@@ -212,3 +212,44 @@ def test_unknown_detector_recursively_drops_sensitive_keys():
             "safe_count": 2,
         },
     }
+
+
+def test_purge_removes_only_expired_requests_and_their_detectors():
+    from datetime import datetime, timedelta, timezone
+
+    from app.services.audit import purge_audit_older_than
+
+    db = make_session()
+    now = datetime.now(timezone.utc)
+    for index, age_days in enumerate((40, 35, 31, 5, 0)):
+        save_request_audit(
+            db,
+            request_id=f"request-{index}",
+            risk_score=0.0,
+            action="ALLOW",
+            latency_ms=1.0,
+            detector_results=[
+                {"detector_name": "rule_guard", "score": 0.0,
+                 "evidence": [], "latency_ms": 0.1},
+                {"detector_name": "semantic_guard", "score": 0.1,
+                 "evidence": {}, "latency_ms": 0.1},
+            ],
+        )
+        record = db.query(GatewayRequest).filter_by(request_id=f"request-{index}").one()
+        record.created_at = now - timedelta(days=age_days)
+        db.commit()
+
+    deleted = purge_audit_older_than(db, cutoff=now - timedelta(days=30), batch_size=2)
+
+    assert deleted == 3
+    assert sorted(r.request_id for r in db.query(GatewayRequest)) == ["request-3", "request-4"]
+    assert sorted({r.request_id for r in db.query(DetectorResult)}) == ["request-3", "request-4"]
+    assert db.query(DetectorResult).count() == 4
+    assert purge_audit_older_than(db, cutoff=now - timedelta(days=30)) == 0
+
+
+def test_purge_script_refuses_to_run_without_retention(capsys):
+    from scripts.purge_audit import main
+
+    assert main(["--days", "0"]) == 2
+    assert "disabled" in capsys.readouterr().out

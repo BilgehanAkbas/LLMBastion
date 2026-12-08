@@ -34,10 +34,12 @@ Thumbs.db
 .coverage
 htmlcov
 
-# Research is not part of the production image. Keep the v2 builder and inputs.
+# Research is not part of the production image. The v3 builder (ml/build_semantic_guard_v3.py) and its
+# inputs (data/llmbastion_dataset_v3) ARE needed: the Dockerfile builds the runtime artifact.
 semantic_guard_v3_*
 app/artifacts/semantic_guard_v3_*
-ml/*semantic_guard_v3*
+# ml/build_semantic_guard_v3.py is part of the image build (see Dockerfile)
+ml/eval_semantic_guard_v3_chain.py
 ml/human_collection*
 ml/requirements-human-pilot.txt
 data/semantic_v3_shadow

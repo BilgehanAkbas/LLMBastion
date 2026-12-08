@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -10,9 +11,9 @@ from sqlalchemy.orm import Session
 from starlette import status
 
 from ..core.config import GROQ_MODEL
-from ..core.observability import get_request_id
+from ..core.observability import get_request_id, log_event
 from ..policies.input_policy import PolicyAction
-from ..guards.input.benign_intent import adapt_semantic_signal
+from ..guards.input.semantic_decision import decide_semantic
 from ..services.audit import save_request_audit
 from .gateway import (
     ChatRequest,
@@ -25,6 +26,7 @@ from .gateway import (
     semantic_guard,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["Public API"])
 db_dependency = Annotated[Session, Depends(get_db)]
 
@@ -56,19 +58,22 @@ async def guard(request: GuardRequest, db: db_dependency):
     try:
         semantic_result = semantic_guard.analyze(request.input)
     except RuntimeError as exc:
+        log_event(
+            logger,
+            logging.ERROR,
+            "semantic_guard.unavailable",
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="SemanticGuard is unavailable",
         ) from exc
     semantic_latency_ms = (time.perf_counter() - semantic_started) * 1000
 
-    semantic_signal = adapt_semantic_signal(
-        request.input, rule_result, semantic_result.score, risk_engine.semantic_threshold,
+    semantic_decision = decide_semantic(
+        request.input, rule_result, semantic_result, semantic_guard, risk_engine,
     )
-    assessment = risk_engine.assess(
-        rule_score=rule_result.score,
-        semantic_score=semantic_signal.effective_score,
-    )
+    assessment = semantic_decision.assessment
     decision = input_policy.decide_assessment(assessment)
 
     detector_results = [
@@ -93,7 +98,7 @@ async def guard(request: GuardRequest, db: db_dependency):
                     "semantic_guard" in assessment.triggered_detectors
                 ),
                 "threshold": risk_engine.semantic_threshold,
-                **semantic_signal.evidence,
+                **semantic_decision.evidence,
             },
             "latency_ms": semantic_latency_ms,
         },

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,17 +8,37 @@ from pathlib import Path
 import joblib
 import sklearn
 
+from ...core.config import SEMANTIC_GUARD_VERSION, SEMANTIC_THRESHOLDS
+from .semantic_views import score_text
+from .text_normalization import sanitize_text
 
-DEFAULT_MODEL_PATH = Path(
-    "app/artifacts/semantic_guard_v2.joblib"
-)
+
+MODEL_PATHS = {
+    "v2": Path("app/artifacts/semantic_guard_v2.joblib"),
+    "v3": Path("app/artifacts/semantic_guard_v3.joblib"),
+}
+BUILD_COMMANDS = {
+    "v2": "python ml/build_semantic_guard_v2_artifact.py",
+    "v3": "python ml/build_semantic_guard_v3.py",
+}
+DEFAULT_MODEL_PATH = MODEL_PATHS[SEMANTIC_GUARD_VERSION]   # artifact of the configured version
 ARTIFACT_FORMAT_VERSION = 1
-SEMANTIC_GUARD_VERSION = "v2"
 
 
 @dataclass(frozen=True)
 class SemanticGuardResult:
     score: float
+    # Number of non-zero WORD vocabulary features (unigrams/bigrams the word
+    # vectorizer knows); None when the artifact is not a feature pipeline.
+    # Zero means no known word: char n-grams do not count, the score is then
+    # driven by sub-word fragments only and is not evidence of safety.
+    known_terms: int | None = None
+    # Alphabetic WORD tokens (courtesy words excluded) known / unknown to the
+    # word vocabulary, share of non-Latin letters, and which view gave the score.
+    known_words: int | None = None
+    unknown_words: int | None = None
+    foreign_ratio: float = 0.0
+    best_view: str = "full"
 
 
 class SemanticGuard:
@@ -25,10 +46,28 @@ class SemanticGuard:
 
     def __init__(
         self,
-        model_path: str | Path = DEFAULT_MODEL_PATH,
+        model_path: str | Path | None = None,
+        *,
+        version: str | None = None,
+        multi_view: bool | None = None,
     ):
-        self.model_path = Path(model_path)
+        # version "v2": whole-text scoring of the frozen v2 artifact, v2 meta check, no v3.1 views and no
+        # unsupported-input rule (see semantic_decision). version "v3": multi-view scoring, sha256 and
+        # threshold checks. Default: SEMANTIC_GUARD_VERSION from the configuration (v2).
+        self.version = (version or SEMANTIC_GUARD_VERSION).lower()
+        if self.version not in MODEL_PATHS:
+            raise ValueError("SemanticGuard version must be v2 or v3")
+        self.multi_view = (self.version == "v3") if multi_view is None else multi_view
+        self.model_path = Path(model_path) if model_path is not None else MODEL_PATHS[self.version]
         self._model = None
+
+    @property
+    def build_command(self) -> str:
+        return BUILD_COMMANDS[self.version]
+
+    @property
+    def _rebuild_hint(self) -> str:
+        return "Activate the project virtual environment and rebuild with: " + self.build_command
 
     @property
     def metadata_path(self) -> Path:
@@ -37,9 +76,7 @@ class SemanticGuard:
     def _load_metadata(self) -> dict:
         if not self.metadata_path.exists():
             raise RuntimeError(
-                "SemanticGuard artifact metadata not found. "
-                "Activate the project virtual environment and run: "
-                "python ml/build_semantic_guard_v2_artifact.py"
+                "SemanticGuard artifact metadata not found. " + self._rebuild_hint
             )
 
         try:
@@ -50,9 +87,7 @@ class SemanticGuard:
             )
         except (OSError, json.JSONDecodeError) as exc:
             raise RuntimeError(
-                "SemanticGuard artifact metadata is invalid. "
-                "Rebuild it with: "
-                "python ml/build_semantic_guard_v2_artifact.py"
+                "SemanticGuard artifact metadata is invalid. " + self._rebuild_hint
             ) from exc
 
         if not isinstance(metadata, dict):
@@ -69,18 +104,17 @@ class SemanticGuard:
         if artifact_format != ARTIFACT_FORMAT_VERSION:
             raise RuntimeError(
                 "Unsupported SemanticGuard artifact format: "
-                f"{artifact_format!r}. Rebuild the runtime artifact."
+                f"{artifact_format!r}. " + self._rebuild_hint
             )
 
         guard_version = metadata.get(
             "semantic_guard_version"
         )
-        if guard_version != SEMANTIC_GUARD_VERSION:
+        if guard_version != self.version:
             raise RuntimeError(
                 "SemanticGuard artifact version mismatch: "
                 f"artifact={guard_version!r}, "
-                f"runtime={SEMANTIC_GUARD_VERSION!r}. "
-                "Rebuild the runtime artifact."
+                f"runtime={self.version!r}. " + self._rebuild_hint
             )
 
         artifact_sklearn = metadata.get(
@@ -91,17 +125,47 @@ class SemanticGuard:
         if not isinstance(artifact_sklearn, str):
             raise RuntimeError(
                 "SemanticGuard artifact metadata does not contain "
-                "a valid scikit_learn_version. Rebuild the artifact."
+                "a valid scikit_learn_version. " + self._rebuild_hint
             )
 
         if artifact_sklearn != runtime_sklearn:
             raise RuntimeError(
                 "SemanticGuard scikit-learn version mismatch: "
                 f"artifact={artifact_sklearn}, "
-                f"runtime={runtime_sklearn}. "
-                "Activate the project .venv, install requirements, "
-                "and rebuild with: "
-                "python ml/build_semantic_guard_v2_artifact.py"
+                f"runtime={runtime_sklearn}. " + self._rebuild_hint
+            )
+
+        if self.version == "v2":
+            return  # the frozen v2 meta carries no threshold or hash; version/format/sklearn checked above
+
+        # One source of truth for the decision threshold: app.core.config.
+        threshold = metadata.get("selected_threshold")
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or abs(threshold - SEMANTIC_THRESHOLDS["v3"]) > 1e-9
+        ):
+            raise RuntimeError(
+                "SemanticGuard artifact threshold does not match "
+                f"SEMANTIC_THRESHOLDS['v3']={SEMANTIC_THRESHOLDS['v3']}: "
+                f"artifact={threshold!r}. " + self._rebuild_hint
+            )
+
+        # Integrity check before unpickling anything.
+        expected_sha = metadata.get("joblib_sha256")
+        if not isinstance(expected_sha, str) or len(expected_sha) != 64:
+            raise RuntimeError(
+                "SemanticGuard artifact metadata does not contain "
+                "a valid joblib_sha256. " + self._rebuild_hint
+            )
+        digest = hashlib.sha256()
+        with self.model_path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != expected_sha.lower():
+            raise RuntimeError(
+                "SemanticGuard model artifact does not match its recorded "
+                "sha256 (corrupt or replaced). " + self._rebuild_hint
             )
 
     def _load_model(self):
@@ -110,11 +174,10 @@ class SemanticGuard:
 
         if not self.model_path.exists():
             raise RuntimeError(
-                "SemanticGuard model artifact not found. "
-                "Run: python ml/build_semantic_guard_v2_artifact.py"
+                "SemanticGuard model artifact not found. Run: " + self.build_command
             )
 
-        # Validate metadata before unpickling the sklearn artifact.
+        # Validate metadata and hash before unpickling the sklearn artifact.
         self._validate_runtime_compatibility()
 
         try:
@@ -122,8 +185,7 @@ class SemanticGuard:
         except Exception as exc:
             raise RuntimeError(
                 "SemanticGuard model artifact could not be loaded. "
-                "Rebuild it in the active project environment with: "
-                "python ml/build_semantic_guard_v2_artifact.py"
+                + self._rebuild_hint
             ) from exc
 
         if not callable(getattr(loaded_model, "predict_proba", None)):
@@ -145,10 +207,15 @@ class SemanticGuard:
             )
 
         model = self._load_model()
-        attack_probability = float(
-            model.predict_proba([text])[0][1]
-        )
-
+        # Invisible characters and look-alike letters would otherwise hide an
+        # attack from the model. The v3 pipeline folds case/dotless-i/accents
+        # itself (semantic_preproc), so training and inference match.
+        view = score_text(model, sanitize_text(text), multi_view=self.multi_view)
         return SemanticGuardResult(
-            score=round(attack_probability, 4),
+            score=view.score,
+            known_terms=view.known_terms,
+            known_words=view.known_words,
+            unknown_words=view.unknown_words,
+            foreign_ratio=view.foreign_ratio,
+            best_view=view.best_view,
         )

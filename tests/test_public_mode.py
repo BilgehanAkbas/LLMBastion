@@ -4,11 +4,21 @@ from app.main import create_app
 
 
 def route_paths(application):
-    return {
-        route.path
-        for route in application.routes
-        if hasattr(route, "path")
-    }
+    # FastAPI >= 0.13x keeps include_router() entries as nested router
+    # objects instead of flattening their routes into application.routes.
+    paths = set()
+
+    def walk(routes, prefix=""):
+        for route in routes:
+            if hasattr(route, "path"):
+                paths.add(prefix + route.path)
+            nested = getattr(route, "original_router", None)
+            if nested is not None:
+                context = getattr(route, "include_context", None)
+                walk(nested.routes, prefix + getattr(context, "prefix", ""))
+
+    walk(application.routes)
+    return paths
 
 
 def test_landing_page_is_root_in_development():

@@ -156,7 +156,7 @@ async def test_failure_is_safe_and_audited(monkeypatch, scenario):
     provider = GroqProvider(api_key="synthetic-key", model="synthetic-model")
     monkeypatch.setattr(gateway, "provider", provider)
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda message: NS(score=0, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda message: NS(score=0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda message: NS(score=0, known_terms=None))
     audits = []
     monkeypatch.setattr(gateway, "save_request_audit", lambda db, **fields: audits.append(fields))
     output_guard = Mock(side_effect=AssertionError("DataGuard must not run"))
@@ -187,7 +187,7 @@ async def test_block_never_initializes_client_or_sends_request(monkeypatch):
     monkeypatch.setattr(groq, "AsyncGroq", constructor)
     monkeypatch.setattr(gateway, "provider", GroqProvider(api_key="synthetic-key", model="synthetic-model"))
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda message: NS(score=1, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda message: NS(score=0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda message: NS(score=0, known_terms=None))
     monkeypatch.setattr(gateway, "save_request_audit", lambda *args, **kwargs: None)
     output_guard = Mock()
     monkeypatch.setattr(gateway.data_guard, "analyze", output_guard)

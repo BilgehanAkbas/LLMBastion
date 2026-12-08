@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -81,6 +83,55 @@ def test_gateway_request_body_limit_returns_structured_413(path):
     assert payload["error"]["code"] == "request_too_large"
     assert payload["error"]["details"]["max_bytes"] == 64
     assert response.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/chat",
+        "/v1/guard",
+        "/v1/chat/completions",
+    ],
+)
+def test_chunked_body_without_content_length_returns_413(path):
+    client = TestClient(
+        main.create_app(
+            "development",
+            max_request_body_bytes=64,
+        )
+    )
+
+    def chunks():
+        yield b'{"input": "'
+        yield b"x" * 128
+        yield b'"}'
+
+    response = client.post(
+        path,
+        content=chunks(),
+        headers={
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert "content-length" not in {
+        name.lower() for name in response.request.headers
+    }
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "request_too_large"
+
+
+def test_default_body_limit_fits_max_length_emoji_sent_as_ascii_json():
+    from app.core.config import MAX_REQUEST_BODY_BYTES
+
+    # Python's json (and requests' json=) escapes each emoji as a 12-byte
+    # surrogate pair; the largest schema-valid body must not hit 413.
+    body = json.dumps({
+        "model": "m" * 200,
+        "messages": [{"role": "user", "content": "\U0001F600" * 4000}],
+    }).encode("ascii")
+
+    assert len(body) <= MAX_REQUEST_BODY_BYTES
 
 
 @pytest.mark.parametrize(
@@ -291,3 +342,20 @@ def test_ready_fails_when_rate_limiter_is_unavailable(
         "service_unavailable"
     )
     assert "redis is down" not in response.text
+
+
+def test_every_cdn_asset_is_pinned_with_subresource_integrity():
+    import re
+    from pathlib import Path
+
+    templates = Path(main.__file__).parent / "templates"
+    tags = [
+        tag
+        for page in templates.glob("*.html")
+        for tag in re.findall(r"<(?:script|link)\b[^>]*https?://[^>]*>", page.read_text(encoding="utf-8"))
+    ]
+
+    assert len(tags) == 5
+    for tag in tags:
+        assert re.search(r'integrity="sha(?:256|384|512)-[A-Za-z0-9+/]+=*"', tag), tag
+        assert 'crossorigin="anonymous"' in tag, tag

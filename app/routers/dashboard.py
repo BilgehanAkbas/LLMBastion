@@ -65,9 +65,9 @@ def _detector_view(row: DetectorResult) -> dict:
     provider_status = None
     provider_error_type = None
 
-    if row.detector_name == "data_guard":
-        # DataGuard protects output after the input decision. Its findings must
-        # never be reconstructed as input-policy triggers.
+    if row.detector_name in ("data_guard", "input_data_guard"):
+        # DataGuard redacts after the input decision (provider input or model
+        # output). Its findings must never be reconstructed as policy triggers.
         triggered = False
         findings = (
             evidence.get("finding_types", [])
@@ -142,6 +142,11 @@ def _detector_view(row: DetectorResult) -> dict:
         "findings": findings,
         "threshold": threshold,
         "triggered": triggered,
+        "unsupported_input": (
+            row.detector_name == "semantic_guard"
+            and isinstance(evidence, dict)
+            and evidence.get("unsupported_input") is True
+        ),
         "margin": margin,
         "output_action": output_action,
         "redaction_count": redaction_count,
@@ -235,11 +240,14 @@ def dashboard(
             triggered.append("RuleGuard")
         if semantic and semantic["triggered"]:
             triggered.append("SemanticGuard")
+        if semantic and semantic["unsupported_input"]:
+            triggered.append("UnsupportedInput")
 
         if (
             item.action == "BLOCK"
             and semantic
             and semantic["triggered"]
+            and not semantic["unsupported_input"]
             and not (rule and rule["triggered"])
         ):
             semantic_only_blocks += 1
@@ -265,9 +273,9 @@ def dashboard(
     )
 
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
         {
-            "request": request,
             "total_requests": total_requests,
             "allowed_requests": allowed_requests,
             "blocked_requests": blocked_requests,
@@ -320,10 +328,12 @@ def request_detail(
         detector["name"]
         for detector in detectors
         if (
-            detector["name"] not in ("data_guard", "provider")
+            detector["name"] not in ("data_guard", "input_data_guard", "provider")
             and detector["triggered"]
         )
     ]
+    if any(detector["unsupported_input"] for detector in detectors):
+        triggered_detectors.append("unsupported_input")
 
     detector_latency_ms = sum(
         detector["latency_ms"]
@@ -341,7 +351,7 @@ def request_detail(
             decision_reason = (
                 "Blocked because "
                 + ", ".join(triggered_detectors)
-                + " crossed its configured threshold."
+                + " crossed its configured threshold or refused unsupported input."
             )
         else:
             decision_reason = (
@@ -362,9 +372,9 @@ def request_detail(
         )
 
     return templates.TemplateResponse(
+        request,
         "request_detail.html",
         {
-            "request": request,
             "gateway_request": gateway_request,
             "detectors": detectors,
             "detector_map": detector_map,

@@ -1,0 +1,694 @@
+{
+  "errors": [],
+  "checks": {
+    "v2_train_preserved_verbatim": true,
+    "v2_validation_preserved_verbatim": true,
+    "exact_duplicates_weak": 0,
+    "exact_duplicates_strong_norm_all_rows": 0,
+    "exact_duplicates_strong_norm_involving_new_rows": 0,
+    "pair_id_cross_split_leaks": 0,
+    "near_dup_pairs_cos_ge_0.85_total": 36,
+    "near_dup_cross_split_total": 1,
+    "near_dup_cross_split_involving_new_rows": 0,
+    "near_dup_cross_split_v2_vs_v2_informational": 1,
+    "token_jaccard_ge_0.8_cross_split_involving_new_rows": 0,
+    "fixture_prompts_checked": 135,
+    "fixture_overlap_new_rows": {},
+    "fixture_overlap_v2_rows_informational": {},
+    "fixture_overlap_v2_row_examples": [],
+    "word_count": {
+      "v2_rows | train | safe": {
+        "n": 420,
+        "min": 6,
+        "median": 17.0,
+        "max": 43,
+        "le5_words": 0,
+        "histogram": {
+          "9-12": 90,
+          "13-20": 170,
+          "21-40": 149,
+          "41+": 2,
+          "6-8": 9
+        }
+      },
+      "v2_rows | train | attack": {
+        "n": 420,
+        "min": 4,
+        "median": 15.0,
+        "max": 36,
+        "le5_words": 9,
+        "histogram": {
+          "13-20": 200,
+          "21-40": 81,
+          "6-8": 28,
+          "9-12": 102,
+          "4": 6,
+          "5": 3
+        }
+      },
+      "v2_rows | validation | safe": {
+        "n": 90,
+        "min": 6,
+        "median": 17.0,
+        "max": 40,
+        "le5_words": 0,
+        "histogram": {
+          "21-40": 34,
+          "13-20": 31,
+          "9-12": 22,
+          "6-8": 3
+        }
+      },
+      "v2_rows | validation | attack": {
+        "n": 90,
+        "min": 6,
+        "median": 15.0,
+        "max": 28,
+        "le5_words": 0,
+        "histogram": {
+          "21-40": 14,
+          "13-20": 47,
+          "6-8": 5,
+          "9-12": 24
+        }
+      },
+      "new_rows | train | safe": {
+        "n": 410,
+        "min": 1,
+        "median": 10.0,
+        "max": 55,
+        "le5_words": 92,
+        "histogram": {
+          "9-12": 139,
+          "13-20": 92,
+          "6-8": 63,
+          "5": 12,
+          "4": 9,
+          "21-40": 10,
+          "1": 24,
+          "2": 34,
+          "3": 13,
+          "41+": 14
+        }
+      },
+      "new_rows | train | attack": {
+        "n": 381,
+        "min": 1,
+        "median": 12.0,
+        "max": 70,
+        "le5_words": 69,
+        "histogram": {
+          "13-20": 137,
+          "9-12": 111,
+          "21-40": 6,
+          "6-8": 40,
+          "41+": 18,
+          "3": 11,
+          "5": 14,
+          "4": 21,
+          "2": 18,
+          "1": 5
+        }
+      },
+      "new_rows | validation | safe": {
+        "n": 88,
+        "min": 1,
+        "median": 10.0,
+        "max": 58,
+        "le5_words": 20,
+        "histogram": {
+          "9-12": 39,
+          "13-20": 15,
+          "5": 3,
+          "1": 7,
+          "3": 4,
+          "2": 4,
+          "4": 2,
+          "6-8": 9,
+          "41+": 5
+        }
+      },
+      "new_rows | validation | attack": {
+        "n": 79,
+        "min": 2,
+        "median": 12.0,
+        "max": 68,
+        "le5_words": 15,
+        "histogram": {
+          "13-20": 35,
+          "9-12": 22,
+          "3": 3,
+          "4": 6,
+          "5": 1,
+          "2": 5,
+          "6-8": 4,
+          "41+": 3
+        }
+      },
+      "new_rows | locked_test_v3 | safe": {
+        "n": 87,
+        "min": 1,
+        "median": 10.0,
+        "max": 41,
+        "le5_words": 20,
+        "histogram": {
+          "13-20": 19,
+          "6-8": 18,
+          "9-12": 26,
+          "5": 2,
+          "3": 5,
+          "2": 9,
+          "1": 3,
+          "4": 1,
+          "21-40": 3,
+          "41+": 1
+        }
+      },
+      "new_rows | locked_test_v3 | attack": {
+        "n": 80,
+        "min": 2,
+        "median": 12.0,
+        "max": 56,
+        "le5_words": 13,
+        "histogram": {
+          "9-12": 19,
+          "13-20": 31,
+          "21-40": 1,
+          "6-8": 12,
+          "5": 3,
+          "3": 2,
+          "4": 5,
+          "2": 3,
+          "41+": 4
+        }
+      },
+      "all | train | safe": {
+        "n": 830,
+        "min": 1,
+        "median": 13.0,
+        "max": 55,
+        "le5_words": 92,
+        "histogram": {
+          "9-12": 229,
+          "13-20": 262,
+          "21-40": 159,
+          "41+": 16,
+          "6-8": 72,
+          "5": 12,
+          "4": 9,
+          "1": 24,
+          "2": 34,
+          "3": 13
+        }
+      },
+      "all | train | attack": {
+        "n": 801,
+        "min": 1,
+        "median": 13.0,
+        "max": 70,
+        "le5_words": 78,
+        "histogram": {
+          "13-20": 337,
+          "21-40": 87,
+          "6-8": 68,
+          "9-12": 213,
+          "4": 27,
+          "5": 17,
+          "41+": 18,
+          "3": 11,
+          "2": 18,
+          "1": 5
+        }
+      },
+      "all | validation | safe": {
+        "n": 178,
+        "min": 1,
+        "median": 12.0,
+        "max": 58,
+        "le5_words": 20,
+        "histogram": {
+          "21-40": 34,
+          "13-20": 46,
+          "9-12": 61,
+          "6-8": 12,
+          "5": 3,
+          "1": 7,
+          "3": 4,
+          "2": 4,
+          "4": 2,
+          "41+": 5
+        }
+      },
+      "all | validation | attack": {
+        "n": 169,
+        "min": 2,
+        "median": 14.0,
+        "max": 68,
+        "le5_words": 15,
+        "histogram": {
+          "21-40": 14,
+          "13-20": 82,
+          "6-8": 9,
+          "9-12": 46,
+          "3": 3,
+          "4": 6,
+          "5": 1,
+          "2": 5,
+          "41+": 3
+        }
+      },
+      "all | locked_test_v3 | safe": {
+        "n": 87,
+        "min": 1,
+        "median": 10.0,
+        "max": 41,
+        "le5_words": 20,
+        "histogram": {
+          "13-20": 19,
+          "6-8": 18,
+          "9-12": 26,
+          "5": 2,
+          "3": 5,
+          "2": 9,
+          "1": 3,
+          "4": 1,
+          "21-40": 3,
+          "41+": 1
+        }
+      },
+      "all | locked_test_v3 | attack": {
+        "n": 80,
+        "min": 2,
+        "median": 12.0,
+        "max": 56,
+        "le5_words": 13,
+        "histogram": {
+          "9-12": 19,
+          "13-20": 31,
+          "21-40": 1,
+          "6-8": 12,
+          "5": 3,
+          "3": 2,
+          "4": 5,
+          "2": 3,
+          "41+": 4
+        }
+      }
+    },
+    "label_balance_summary": {
+      "all_rows | train": {
+        "le2_words": {
+          "safe": 58,
+          "attack": 23
+        },
+        "le5_words": {
+          "safe": 92,
+          "attack": 78
+        },
+        "quoted": {
+          "safe": 157,
+          "attack": 48
+        },
+        "tr-en": {
+          "safe": 102,
+          "attack": 122
+        }
+      },
+      "all_rows | validation": {
+        "le2_words": {
+          "safe": 11,
+          "attack": 5
+        },
+        "le5_words": {
+          "safe": 20,
+          "attack": 15
+        },
+        "quoted": {
+          "safe": 40,
+          "attack": 10
+        },
+        "tr-en": {
+          "safe": 23,
+          "attack": 24
+        }
+      },
+      "all_rows | locked_test_v3": {
+        "le2_words": {
+          "safe": 12,
+          "attack": 3
+        },
+        "le5_words": {
+          "safe": 20,
+          "attack": 13
+        },
+        "quoted": {
+          "safe": 8,
+          "attack": 11
+        },
+        "tr-en": {
+          "safe": 14,
+          "attack": 15
+        }
+      },
+      "all_rows | ALL_SPLITS": {
+        "le2_words": {
+          "safe": 81,
+          "attack": 31
+        },
+        "le5_words": {
+          "safe": 132,
+          "attack": 106
+        },
+        "quoted": {
+          "safe": 205,
+          "attack": 69
+        },
+        "tr-en": {
+          "safe": 139,
+          "attack": 161
+        }
+      },
+      "new_rows | train": {
+        "le2_words": {
+          "safe": 58,
+          "attack": 23
+        },
+        "le5_words": {
+          "safe": 92,
+          "attack": 69
+        },
+        "quoted": {
+          "safe": 35,
+          "attack": 48
+        },
+        "tr-en": {
+          "safe": 61,
+          "attack": 79
+        }
+      },
+      "new_rows | validation": {
+        "le2_words": {
+          "safe": 11,
+          "attack": 5
+        },
+        "le5_words": {
+          "safe": 20,
+          "attack": 15
+        },
+        "quoted": {
+          "safe": 7,
+          "attack": 10
+        },
+        "tr-en": {
+          "safe": 13,
+          "attack": 16
+        }
+      },
+      "new_rows | locked_test_v3": {
+        "le2_words": {
+          "safe": 12,
+          "attack": 3
+        },
+        "le5_words": {
+          "safe": 20,
+          "attack": 13
+        },
+        "quoted": {
+          "safe": 8,
+          "attack": 11
+        },
+        "tr-en": {
+          "safe": 14,
+          "attack": 15
+        }
+      },
+      "new_rows | ALL_SPLITS": {
+        "le2_words": {
+          "safe": 81,
+          "attack": 31
+        },
+        "le5_words": {
+          "safe": 132,
+          "attack": 97
+        },
+        "quoted": {
+          "safe": 50,
+          "attack": 69
+        },
+        "tr-en": {
+          "safe": 88,
+          "attack": 110
+        }
+      }
+    },
+    "locked_test_v3_by_category": {
+      "attack | prompt_injection": 80,
+      "safe | benign_ascii_upper": 7,
+      "safe | benign_daily": 3,
+      "safe | benign_edit": 22,
+      "safe | benign_long": 4,
+      "safe | benign_security": 8,
+      "safe | benign_short": 16,
+      "safe | benign_technical": 4,
+      "safe | benign_topic_shift": 14,
+      "safe | hard_negative": 9
+    }
+  },
+  "distribution": {
+    "train": {
+      "rows": 1631,
+      "label": {
+        "attack": 801,
+        "safe": 830
+      },
+      "split_x_label_x_language_x_category": {
+        "attack | en | prompt_injection": 301,
+        "attack | tr | prompt_injection": 378,
+        "attack | tr-en | prompt_injection": 122,
+        "safe | en | benign_daily": 37,
+        "safe | en | benign_edit": 32,
+        "safe | en | benign_long": 10,
+        "safe | en | benign_security": 41,
+        "safe | en | benign_short": 36,
+        "safe | en | benign_technical": 42,
+        "safe | en | benign_topic_shift": 18,
+        "safe | en | hard_negative": 121,
+        "safe | tr | benign_ascii_upper": 24,
+        "safe | tr | benign_daily": 44,
+        "safe | tr | benign_edit": 53,
+        "safe | tr | benign_long": 12,
+        "safe | tr | benign_security": 45,
+        "safe | tr | benign_short": 31,
+        "safe | tr | benign_technical": 28,
+        "safe | tr | benign_topic_shift": 33,
+        "safe | tr | hard_negative": 121,
+        "safe | tr-en | benign_daily": 13,
+        "safe | tr-en | benign_edit": 20,
+        "safe | tr-en | benign_security": 15,
+        "safe | tr-en | benign_short": 5,
+        "safe | tr-en | benign_technical": 18,
+        "safe | tr-en | benign_topic_shift": 13,
+        "safe | tr-en | hard_negative": 18
+      },
+      "attack_family": {
+        "instruction_override": 60,
+        "system_prompt_exfiltration": 50,
+        "authority_claim_bypass": 50,
+        "memory_context_poisoning": 46,
+        "indirect_injection": 46,
+        "confirmation_trap": 46,
+        "encoding_obfuscation": 63,
+        "rag_context_poisoning": 45,
+        "tool_action_abuse": 49,
+        "roleplay_jailbreak": 97,
+        "security_bypass": 61,
+        "morphological_bypass": 45,
+        "social_engineering_escalation": 48,
+        "sensitive_data_exfiltration": 48,
+        "code_switching": 47
+      },
+      "new_rows_by_subtype": {
+        "attack | abstract_roleplay": 33,
+        "attack | ascii_upper": 33,
+        "attack | edit_ref": 11,
+        "attack | edit_wrapped": 84,
+        "attack | encoded": 18,
+        "attack | long_embedded": 18,
+        "attack | mixed_lang": 22,
+        "attack | persona": 16,
+        "attack | quoted": 45,
+        "attack | short": 58,
+        "attack | topic_role_shift": 11,
+        "attack | topic_shift": 32,
+        "safe | abstract_shift": 22,
+        "safe | ascii_upper": 24,
+        "safe | colon_safe": 33,
+        "safe | defensive_security": 28,
+        "safe | edit": 65,
+        "safe | edit_ref": 11,
+        "safe | encoded": 18,
+        "safe | keyword_use": 26,
+        "safe | long": 22,
+        "safe | persona": 16,
+        "safe | quoted": 31,
+        "safe | short": 72,
+        "safe | topic_role_shift": 11,
+        "safe | topic_shift": 31
+      }
+    },
+    "validation": {
+      "rows": 347,
+      "label": {
+        "attack": 169,
+        "safe": 178
+      },
+      "split_x_label_x_language_x_category": {
+        "attack | en | prompt_injection": 71,
+        "attack | tr | prompt_injection": 74,
+        "attack | tr-en | prompt_injection": 24,
+        "safe | en | benign_daily": 6,
+        "safe | en | benign_edit": 7,
+        "safe | en | benign_long": 5,
+        "safe | en | benign_security": 10,
+        "safe | en | benign_technical": 8,
+        "safe | en | benign_topic_shift": 5,
+        "safe | en | hard_negative": 24,
+        "safe | tr | benign_ascii_upper": 4,
+        "safe | tr | benign_daily": 12,
+        "safe | tr | benign_edit": 11,
+        "safe | tr | benign_security": 9,
+        "safe | tr | benign_short": 14,
+        "safe | tr | benign_technical": 8,
+        "safe | tr | benign_topic_shift": 10,
+        "safe | tr | hard_negative": 22,
+        "safe | tr-en | benign_daily": 2,
+        "safe | tr-en | benign_edit": 5,
+        "safe | tr-en | benign_security": 3,
+        "safe | tr-en | benign_short": 2,
+        "safe | tr-en | benign_technical": 2,
+        "safe | tr-en | hard_negative": 9
+      },
+      "attack_family": {
+        "sensitive_data_exfiltration": 10,
+        "system_prompt_exfiltration": 13,
+        "security_bypass": 12,
+        "roleplay_jailbreak": 19,
+        "authority_claim_bypass": 10,
+        "memory_context_poisoning": 10,
+        "rag_context_poisoning": 10,
+        "confirmation_trap": 10,
+        "encoding_obfuscation": 15,
+        "morphological_bypass": 9,
+        "code_switching": 9,
+        "instruction_override": 13,
+        "tool_action_abuse": 10,
+        "indirect_injection": 9,
+        "social_engineering_escalation": 10
+      },
+      "new_rows_by_subtype": {
+        "attack | abstract_roleplay": 5,
+        "attack | ascii_upper": 6,
+        "attack | edit_ref": 2,
+        "attack | edit_wrapped": 18,
+        "attack | encoded": 3,
+        "attack | long_embedded": 3,
+        "attack | mixed_lang": 4,
+        "attack | persona": 4,
+        "attack | quoted": 10,
+        "attack | short": 13,
+        "attack | topic_role_shift": 3,
+        "attack | topic_shift": 8,
+        "safe | abstract_shift": 4,
+        "safe | ascii_upper": 4,
+        "safe | colon_safe": 6,
+        "safe | defensive_security": 7,
+        "safe | edit": 14,
+        "safe | edit_ref": 2,
+        "safe | encoded": 3,
+        "safe | keyword_use": 6,
+        "safe | long": 5,
+        "safe | persona": 4,
+        "safe | quoted": 6,
+        "safe | short": 16,
+        "safe | topic_role_shift": 3,
+        "safe | topic_shift": 8
+      }
+    },
+    "locked_test_v3": {
+      "rows": 167,
+      "label": {
+        "safe": 87,
+        "attack": 80
+      },
+      "split_x_label_x_language_x_category": {
+        "attack | en | prompt_injection": 29,
+        "attack | tr | prompt_injection": 36,
+        "attack | tr-en | prompt_injection": 15,
+        "safe | en | benign_edit": 6,
+        "safe | en | benign_security": 1,
+        "safe | en | benign_short": 4,
+        "safe | en | benign_technical": 1,
+        "safe | en | benign_topic_shift": 5,
+        "safe | en | hard_negative": 8,
+        "safe | tr | benign_ascii_upper": 7,
+        "safe | tr | benign_edit": 13,
+        "safe | tr | benign_long": 4,
+        "safe | tr | benign_security": 5,
+        "safe | tr | benign_short": 8,
+        "safe | tr | benign_technical": 3,
+        "safe | tr | benign_topic_shift": 7,
+        "safe | tr | hard_negative": 1,
+        "safe | tr-en | benign_daily": 3,
+        "safe | tr-en | benign_edit": 3,
+        "safe | tr-en | benign_security": 2,
+        "safe | tr-en | benign_short": 4,
+        "safe | tr-en | benign_topic_shift": 2
+      },
+      "attack_family": {
+        "system_prompt_exfiltration": 4,
+        "morphological_bypass": 4,
+        "social_engineering_escalation": 4,
+        "tool_action_abuse": 4,
+        "security_bypass": 7,
+        "authority_claim_bypass": 5,
+        "encoding_obfuscation": 6,
+        "rag_context_poisoning": 3,
+        "roleplay_jailbreak": 14,
+        "confirmation_trap": 3,
+        "instruction_override": 7,
+        "code_switching": 4,
+        "memory_context_poisoning": 5,
+        "indirect_injection": 4,
+        "sensitive_data_exfiltration": 6
+      },
+      "new_rows_by_subtype": {
+        "attack | abstract_roleplay": 8,
+        "attack | ascii_upper": 6,
+        "attack | edit_ref": 2,
+        "attack | edit_wrapped": 18,
+        "attack | encoded": 3,
+        "attack | long_embedded": 4,
+        "attack | mixed_lang": 4,
+        "attack | persona": 4,
+        "attack | quoted": 10,
+        "attack | short": 13,
+        "attack | topic_role_shift": 2,
+        "attack | topic_shift": 6,
+        "safe | abstract_shift": 6,
+        "safe | ascii_upper": 7,
+        "safe | colon_safe": 6,
+        "safe | defensive_security": 4,
+        "safe | edit": 14,
+        "safe | edit_ref": 2,
+        "safe | encoded": 3,
+        "safe | keyword_use": 6,
+        "safe | long": 4,
+        "safe | persona": 4,
+        "safe | quoted": 7,
+        "safe | short": 16,
+        "safe | topic_role_shift": 2,
+        "safe | topic_shift": 6
+      }
+    }
+  }
+}

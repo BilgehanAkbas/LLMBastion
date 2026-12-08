@@ -189,7 +189,7 @@ async def test_block_bypasses_full_admission(monkeypatch):
     monkeypatch.setattr(gateway.provider, "generate", provider_call)
     from types import SimpleNamespace as NS
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda _: NS(score=1, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda _: NS(score=0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda _: NS(score=0, known_terms=None))
     monkeypatch.setattr(gateway, "save_request_audit", lambda *args, **fields: None)
     output = Mock()
     monkeypatch.setattr(gateway.data_guard, "analyze", output)

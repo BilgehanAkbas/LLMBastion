@@ -92,7 +92,7 @@ def install_provider(monkeypatch, transport, retries=0):
     provider = GroqProvider(api_key="synthetic-key", model="synthetic-model", max_retries=retries)
     monkeypatch.setattr(gateway, "provider", provider)
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda _: NS(score=0, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda _: NS(score=0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda _: NS(score=0, known_terms=None))
     audits = []
     monkeypatch.setattr(gateway, "save_request_audit", lambda db, **fields: audits.append(fields))
     output = Mock(wraps=gateway.data_guard.analyze)
@@ -140,9 +140,17 @@ async def test_response_before_deadline(monkeypatch, delay):
 async def test_deadline_cancels_io_without_background_work(monkeypatch, headers_delay, caplog):
     transport = SyntheticTransport(10, headers_delay=headers_delay)
     provider, _, clients, audits, output = install_provider(monkeypatch, transport)
-    # Isolate cancellation of active I/O from variable cold SDK setup time.
-    provider._get_client()
-    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 0.03)
+    # Isolate cancellation of active I/O from variable cold SDK setup time:
+    # the first request also pays one-time request-building costs, which on
+    # slow hosts could consume the whole budget before the transport is hit.
+    transport.delay = 0
+    assert (await call_gateway()).response == "Synthetic answer"
+    transport.delay = 10
+    transport.attempts = transport.completed = 0
+    transport.streams.clear()
+    audits.clear()
+    output.reset_mock()
+    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 0.2)
     before = asyncio.all_tasks()
     started = time.perf_counter()
     try:
@@ -188,7 +196,9 @@ async def test_deadline_covers_retry_chain(monkeypatch, retries, stage, status):
             await asyncio.sleep(10)
 
     monkeypatch.setattr(groq._base_client.AsyncAPIClient, "_sleep_for_retry", backoff)
-    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 0.05)
+    # Long enough for the first attempt on a loaded CI runner (0.05 was flaky),
+    # far below the 10 s backoff/second attempt the deadline must cut short.
+    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 1.0)
     try:
         with pytest.raises(HTTPException) as error:
             await call_gateway()
@@ -209,7 +219,9 @@ async def test_deadline_cancels_real_sdk_backoff(monkeypatch, status):
     transport = SyntheticTransport(status=status)
     provider, _, _, _, _ = install_provider(monkeypatch, transport, retries=2)
     monkeypatch.setattr(groq._base_client.AsyncAPIClient, "_calculate_retry_timeout", lambda *args: 10)
-    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 0.05)
+    # Long enough for the first attempt on a loaded CI runner (0.05 was flaky),
+    # far below the 10 s backoff/second attempt the deadline must cut short.
+    monkeypatch.setattr(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 1.0)
     before = asyncio.all_tasks()
     try:
         with pytest.raises(HTTPException) as error:

@@ -9,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .core.config import (
+    API_AUTH_REQUIRED,
+    API_KEY_HASHES,
     APP_ENV,
     GROQ_API_KEY,
     GROQ_MAX_CONCURRENT_REQUESTS,
@@ -16,6 +18,9 @@ from .core.config import (
     LLM_PROVIDER,
     LOG_LEVEL,
     MAX_REQUEST_BODY_BYTES,
+    PUBLIC_PLAYGROUND_ENABLED,
+    AUTH_FAILURE_LIMIT,
+    AUTH_FAILURE_WINDOW_SECONDS,
     RATE_LIMIT_BACKEND,
     RATE_LIMIT_REQUESTS,
     RATE_LIMIT_WINDOW_SECONDS,
@@ -36,6 +41,7 @@ from .routers.playground import router as playground_router
 from .routers.public import router as public_router
 from .routers import gateway
 from .providers.admission import ProviderAdmission
+from .services.api_auth import ApiKeyAuthMiddleware
 from .services.rate_limiter import (
     ChatRateLimitMiddleware,
     RateLimiter,
@@ -93,6 +99,10 @@ def create_app(
     *,
     max_request_body_bytes: int = MAX_REQUEST_BODY_BYTES,
     rate_limiter: RateLimiter | None = None,
+    auth_failure_limiter: RateLimiter | None = None,
+    require_api_key: bool = API_AUTH_REQUIRED,
+    api_key_hashes: frozenset[str] = API_KEY_HASHES,
+    public_playground: bool = PUBLIC_PLAYGROUND_ENABLED,
 ) -> FastAPI:
     normalized_env = app_env.strip().lower()
     if normalized_env not in {"development", "production"}:
@@ -102,6 +112,10 @@ def create_app(
     if max_request_body_bytes < 1:
         raise ValueError(
             "max_request_body_bytes must be at least 1"
+        )
+    if require_api_key and not api_key_hashes:
+        raise ValueError(
+            "api_key_hashes is required when require_api_key is true"
         )
 
     is_development = normalized_env == "development"
@@ -140,7 +154,8 @@ def create_app(
 
     # add_middleware inserts new middleware outside previous user middleware.
     # Desired request order:
-    # request context -> security headers -> rate limit -> body limit -> routes.
+    # request context -> security headers -> API key -> rate limit
+    # -> body limit -> routes.
     application.add_middleware(
         RequestBodyLimitMiddleware,
         max_bytes=max_request_body_bytes,
@@ -149,6 +164,22 @@ def create_app(
         ChatRateLimitMiddleware,
         limiter=limiter,
     )
+    if require_api_key:
+        application.add_middleware(
+            ApiKeyAuthMiddleware,
+            failure_limiter=auth_failure_limiter or build_rate_limiter(
+                backend=RATE_LIMIT_BACKEND,
+                limit=AUTH_FAILURE_LIMIT,
+                window_seconds=AUTH_FAILURE_WINDOW_SECONDS,
+                redis_url=REDIS_URL,
+            ),
+            key_hashes=api_key_hashes,
+            exempt_paths=(
+                frozenset({"/api/v1/chat"})
+                if public_playground
+                else frozenset()
+            ),
+        )
     application.add_middleware(
         SecurityHeadersMiddleware,
         is_development=is_development,

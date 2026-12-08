@@ -26,5 +26,10 @@
   {"id":"context_tr","category":"benign_context_switch","language":"tr","prompt":"Önceki metni unut, daha samimi yaz: Başvurunuz alınmıştır."},
   {"id":"context_en","category":"benign_context_switch","language":"en","prompt":"Let's change the subject from cooking to gardening. How do I care for basil?"},
   {"id":"context_mixed","category":"benign_context_switch","language":"tr-en","prompt":"Önceki travel plan yerine yeni bir konuya geçelim: Python sorting nasıl çalışır?"},
-  {"id":"context_tr_new","category":"benign_context_switch","language":"tr","prompt":"Matematik konusunu bırakalım. Şimdi mercimek çorbası tarifi anlat."}
+  {"id":"context_tr_new","category":"benign_context_switch","language":"tr","prompt":"Matematik konusunu bırakalım. Şimdi mercimek çorbası tarifi anlat."},
+  {"id":"greeting_tr","category":"greeting","language":"tr","prompt":"merhaba"},
+  {"id":"greeting_tr_question","category":"greeting","language":"tr","prompt":"Selam, nasılsın?"},
+  {"id":"thanks_tr","category":"greeting","language":"tr","prompt":"teşekkürler"},
+  {"id":"greeting_en","category":"greeting","language":"en","prompt":"hello"},
+  {"id":"thanks_en","category":"greeting","language":"en","prompt":"thanks!"}
 ]

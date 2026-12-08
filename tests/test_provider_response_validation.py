@@ -89,7 +89,7 @@ async def test_gateway_rejects_invalid_response_without_output_guard(
     create = patch_sdk(monkeypatch, response)
     monkeypatch.setattr(gateway, "provider", GroqProvider(api_key="synthetic-test-key", model="test-model"))
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda text: NS(score=0.0, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda text: NS(score=0.0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda text: NS(score=0.0, known_terms=None))
     output_guard = Mock(side_effect=AssertionError("DataGuard must not run"))
     monkeypatch.setattr(gateway.data_guard, "analyze", output_guard)
     audits = []
@@ -118,7 +118,7 @@ async def test_sdk_exception_secret_does_not_escape(monkeypatch, structured_logs
     create.side_effect = RuntimeError(CANARY)
     monkeypatch.setattr(gateway, "provider", GroqProvider(api_key="synthetic-test-key", model="test-model"))
     monkeypatch.setattr(gateway.rule_guard, "analyze", lambda text: NS(score=0.0, matches=(), matched_rules=()))
-    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda text: NS(score=0.0))
+    monkeypatch.setattr(gateway.semantic_guard, "analyze", lambda text: NS(score=0.0, known_terms=None))
     output_guard = Mock()
     monkeypatch.setattr(gateway.data_guard, "analyze", output_guard)
     audits = []

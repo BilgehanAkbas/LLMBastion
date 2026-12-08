@@ -1,6 +1,8 @@
 import json
+from datetime import datetime
 from typing import Any
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..models import DetectorResult, GatewayRequest
@@ -72,7 +74,10 @@ def _sanitize_detector_evidence(
         return {
             key: evidence[key]
             for key in ("triggered", "threshold", "semantic_safe_intent_override",
-                        "intent_family", "original_semantic_score")
+                        "intent_family", "original_semantic_score",
+                        "payload_semantic_score", "known_terms",
+                        "unknown_words", "unsupported_input",
+                        "unsupported_reason")
             if key in evidence
         }
 
@@ -90,7 +95,7 @@ def _sanitize_detector_evidence(
             if key in evidence
         }
 
-    if detector_name == "data_guard":
+    if detector_name in ("data_guard", "input_data_guard"):
         if not isinstance(evidence, dict):
             return {}
 
@@ -148,3 +153,46 @@ def save_request_audit(
     except Exception:
         db.rollback()
         raise
+
+
+def purge_audit_older_than(
+    db: Session,
+    *,
+    cutoff: datetime,
+    batch_size: int = 1000,
+) -> int:
+    """Delete audit requests created before cutoff, with their detector rows.
+
+    Works in committed batches so a large backlog never holds one long
+    transaction or lock on the audit tables.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
+
+    deleted = 0
+    while True:
+        request_ids = db.scalars(
+            select(GatewayRequest.request_id)
+            .where(GatewayRequest.created_at < cutoff)
+            .limit(batch_size)
+        ).all()
+        if not request_ids:
+            return deleted
+
+        try:
+            db.execute(
+                delete(DetectorResult).where(
+                    DetectorResult.request_id.in_(request_ids)
+                )
+            )
+            db.execute(
+                delete(GatewayRequest).where(
+                    GatewayRequest.request_id.in_(request_ids)
+                )
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        deleted += len(request_ids)

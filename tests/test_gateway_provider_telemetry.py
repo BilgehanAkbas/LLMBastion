@@ -21,7 +21,7 @@ def _patch_safe_input(monkeypatch):
     monkeypatch.setattr(
         gateway.semantic_guard,
         "analyze",
-        lambda message: SimpleNamespace(score=0.0),
+        lambda message: SimpleNamespace(score=0.0, known_terms=None),
     )
 
 

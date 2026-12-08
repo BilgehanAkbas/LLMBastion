@@ -26,7 +26,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Build SemanticGuard v2 artifact
+      - name: Build SemanticGuard v3.1 artifact (served by default)
+        run: python ml/build_semantic_guard_v3.py --check-threshold
+
+      - name: Build SemanticGuard v2 artifact (used by the explicit v2-mode tests)
         run: python ml/build_semantic_guard_v2_artifact.py
 
       - name: Run product release gate

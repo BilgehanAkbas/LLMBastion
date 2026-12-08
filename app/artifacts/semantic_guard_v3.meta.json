@@ -1,0 +1,21 @@
+{
+  "artifact_format": 1,
+  "semantic_guard_version": "v3",
+  "scikit_learn_version": "1.9.0",
+  "training_rows": 1631,
+  "model_type": "fold_word_char_tfidf_lr",
+  "candidate": "C",
+  "C": 32,
+  "selected_threshold": 0.4943,
+  "joblib_sha256": "aa8f5744876ce96be89b6370790a3a8f9eca1446242295af796eeab878488d94",
+  "threshold_rule": "min validation FPR with recall(new subset) >= 0.95 and recall(all) >= 0.97, ties -> lower threshold (docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md)",
+  "known_terms_source": "word vectorizer",
+  "scoring": "max over views: whole text, sliding windows, wrapper inner text, decoded base64/ROT13/reversed",
+  "unsupported_word_rule": {
+    "ratio": 0.6,
+    "min_unknown": 2
+  },
+  "training_data": "data/llmbastion_dataset_v3/data/train.jsonl",
+  "selection_data": "data/llmbastion_dataset_v3/data/validation.jsonl",
+  "preprocessing": "in-pipeline: app.guards.input.semantic_preproc.fold_batch (sanitize_text + RuleGuard _fold + _ascii_fold)"
+}

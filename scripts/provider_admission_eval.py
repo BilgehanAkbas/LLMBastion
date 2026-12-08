@@ -98,7 +98,7 @@ async def scenario(name, limit, queue_limit):
     with patch.object(gateway, "provider", provider), patch.object(gateway, "provider_admission", admission), \
             patch.object(gateway, "GROQ_TOTAL_DEADLINE_SECONDS", 3), \
             patch.object(gateway.rule_guard, "analyze", return_value=NS(score=0, matches=(), matched_rules=())), \
-            patch.object(gateway.semantic_guard, "analyze", return_value=NS(score=0)), \
+            patch.object(gateway.semantic_guard, "analyze", return_value=NS(score=0, known_terms=None)), \
             patch.object(gateway, "save_request_audit", side_effect=lambda db, **fields: audits.append(fields)), \
             patch.object(gateway.data_guard, "analyze", output):
         try:

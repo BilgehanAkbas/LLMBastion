@@ -68,3 +68,12 @@ junit*.xml
 .ruff_cache/
 .hypothesis/
 coverage.xml
+
+# Local Claude Code setup
+.claude/
+skills-lock.json
+CLAUDE.md
+EKIP.md
+
+# Local report drafts
+docs/RAPOR_GUNCELLEMESI_*.md

@@ -12,10 +12,12 @@ Rate/body limit → RuleGuard + SemanticGuard v2 → benign-intent adapter → P
     ALLOW → deadline + admission → AsyncGroq → response validation → DataGuard → cevap
 ```
 
-Mevcut API tek user mesajı ve metin cevabı destekler. DataGuard yalnızca
-provider çıktısındaki desteklenen hassas formatları redakte eder; kullanıcı
-girdisini provider'a göndermeden önce redakte etmez. Client authentication
-yerleşik değildir. Ayrıntılar için [README](../README.md) ve
+Mevcut API tek user mesajı ve metin cevabı destekler. DataGuard provider
+çıktısındaki desteklenen hassas formatları redakte eder; kullanıcı girdisini
+provider'a göndermeden önce redakte etmek isteğe bağlıdır
+(`INPUT_REDACTION_ENABLED`, varsayılan kapalı). Client authentication
+statik Bearer API key listesiyle yapılır (production'da varsayılan olarak
+zorunlu); per-key rol, kota veya tenant policy yoktur. Ayrıntılar için [README](../README.md) ve
 [provider admission](PROVIDER_ADMISSION.md) belgelerine bakın.
 
 ## Önerilen kaynak güven modeli

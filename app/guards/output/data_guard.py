@@ -34,15 +34,41 @@ STATIC_PATTERNS = (
         ),
         replacement="[REDACTED_PRIVATE_KEY]",
     ),
+    # Before email: "user:password@host" would otherwise leave the username
+    # and password visible around a partially redacted "password@host".
+    SensitivePattern(
+        finding_type="connection_string",
+        pattern=(
+            r"\b(?:postgres(?:ql)?|mysql|mariadb|mssql|mongodb(?:\+srv)?|"
+            r"rediss?|amqps?)(?:\+\w+)?://"
+            r"[^\s:/@]*:[^\s@/]+@[^\s'\"<>]+"
+        ),
+        replacement="[REDACTED_CONNECTION_STRING]",
+    ),
     SensitivePattern(
         finding_type="email",
         pattern=r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
         replacement="[REDACTED_EMAIL]",
     ),
+    # Mobile numbers with or without "+90"/"0090"/"0" and with space, dot,
+    # dash or parenthesised-area-code separators: "+90 532 123 45 67",
+    # "0532-123-45-67", "(0532) 123 45 67".
     SensitivePattern(
         finding_type="turkish_mobile_phone",
-        pattern=r"(?<!\d)(?:\+90|0)?5\d{9}(?!\d)",
+        pattern=(
+            r"(?<![\d+])(?:(?:\+|00)\s?90[\s.-]?|0[\s.-]?)?"
+            r"(?:\(0?5\d{2}\)|5\d{2})"
+            # Not followed by another digit group: a grouped TCKN such as
+            # "519-192-10-35-6" must reach the validated national-ID pattern.
+            r"[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\s.-]?\d)"
+        ),
         replacement="[REDACTED_PHONE]",
+    ),
+    # Only the token after "Bearer" is a secret; keep the scheme readable.
+    SensitivePattern(
+        finding_type="bearer_token",
+        pattern=r"\b[Bb]earer\s+[A-Za-z0-9._~+/-]{20,}=*",
+        replacement="Bearer [REDACTED_TOKEN]",
     ),
     SensitivePattern(
         finding_type="api_key",
@@ -50,14 +76,28 @@ STATIC_PATTERNS = (
             r"\b(?:"
             r"AIza[0-9A-Za-z_-]{25,}"
             r"|sk-[0-9A-Za-z_-]{20,}"
+            r"|[sr]k_(?:live|test)_[0-9A-Za-z]{16,}"
             r"|gsk_[0-9A-Za-z]{20,}"
-            r")\b"
+            r"|lbk_[0-9A-Za-z_-]{20,}"
+            r"|hf_[0-9A-Za-z]{30,}"
+            r"|npm_[0-9A-Za-z]{36}"
+            r"|ya29\.[0-9A-Za-z_-]{20,}"
+            # Not \b: keys may end in "-" or "_", which \b would leave visible.
+            r")(?![0-9A-Za-z_-])"
         ),
         replacement="[REDACTED_API_KEY]",
     ),
     SensitivePattern(
+        finding_type="aws_secret_access_key",
+        pattern=(
+            r"(?i)\b(aws_secret_access_key\s*[=:]\s*[\"']?)"
+            r"[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"
+        ),
+        replacement=r"\g<1>[REDACTED_AWS_SECRET]",
+    ),
+    SensitivePattern(
         finding_type="github_token",
-        pattern=r"\bgh[pousr]_[A-Za-z0-9]{20,}\b",
+        pattern=r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,})\b",
         replacement="[REDACTED_GITHUB_TOKEN]",
     ),
     SensitivePattern(
@@ -81,6 +121,8 @@ TURKISH_IBAN_PATTERN = re.compile(
     r"\bTR\d{2}(?:[ -]?\d){22}\b",
     re.IGNORECASE,
 )
+# 11 digits, optionally grouped with single spaces or dashes ("100 000 00146").
+TURKISH_NATIONAL_ID_PATTERN = re.compile(r"(?<![\d-])[1-9](?:[ -]?\d){10}(?![\d-])")
 CARD_CANDIDATE_PATTERN = re.compile(
     r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"
 )
@@ -106,6 +148,19 @@ def _is_valid_turkish_iban(value: str) -> bool:
         remainder = (remainder * 10 + int(digit)) % 97
 
     return remainder == 1
+
+
+def _is_valid_turkish_national_id(value: str) -> bool:
+    digits = [int(char) for char in _normalize_digits(value)]
+    if len(digits) != 11 or digits[0] == 0:
+        return False
+
+    odd = sum(digits[0:9:2])
+    even = sum(digits[1:8:2])
+    return (
+        (odd * 7 - even) % 10 == digits[9]
+        and sum(digits[:10]) % 10 == digits[10]
+    )
 
 
 def _passes_luhn(value: str) -> bool:
@@ -184,6 +239,17 @@ class DataGuard:
         if iban_count:
             findings.append("turkish_iban")
             redaction_count += iban_count
+
+        # TC Kimlik No: 11 digits; both official check digits must match.
+        redacted_text, national_id_count = _redact_validated(
+            redacted_text,
+            TURKISH_NATIONAL_ID_PATTERN,
+            _is_valid_turkish_national_id,
+            "[REDACTED_NATIONAL_ID]",
+        )
+        if national_id_count:
+            findings.append("turkish_national_id")
+            redaction_count += national_id_count
 
         # Payment card: regex creates a candidate; Luhn reduces false positives.
         redacted_text, card_count = _redact_validated(
