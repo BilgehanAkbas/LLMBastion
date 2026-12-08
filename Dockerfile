@@ -8,13 +8,14 @@ RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
 
 COPY . /code
 
+# The frozen v2 artifact stays available for SEMANTIC_GUARD_VERSION=v2 (built from its training split only).
+# Built first: the v3 build scores it as the validation baseline.
+RUN python ml/build_semantic_guard_v2_artifact.py
+
 # The runtime serves SemanticGuard v3.1 by default (SEMANTIC_GUARD_VERSION=v3). --check-threshold fails
 # the build when the fresh selection disagrees with SEMANTIC_THRESHOLDS["v3"] in app/core/config.py, and
 # the runtime re-verifies its sha256 and threshold before loading it. /ready verifies the selected version.
 RUN python ml/build_semantic_guard_v3.py --check-threshold
-
-# The frozen v2 artifact stays available for SEMANTIC_GUARD_VERSION=v2 (built from its training split only).
-RUN python ml/build_semantic_guard_v2_artifact.py
 
 # Fail safe: a plain `docker run` starts in production mode (API keys required, dashboard and docs off,
 # PostgreSQL required). Set APP_ENV=development explicitly for local experiments. Set after the build

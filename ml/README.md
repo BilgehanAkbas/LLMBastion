@@ -72,4 +72,5 @@ whose meta disagrees with its threshold is refused. Docker and CI build both art
 - `eval_semantic_guard_v3_chain.py` is a report-only full-chain self-check on `tests/fixtures`; its results
   must not be used to select the model or threshold.
 - No final accuracy claim is made for v3 until the blind set and `locked_test_v3` have been measured once.
-- The v2 artifact and `build_semantic_guard_v2_artifact.py` are the default runtime (see version selection above).
+- The v2 artifact and `build_semantic_guard_v2_artifact.py` stay selectable (see version selection above); build
+  v2 before v3, because the v3 build scores the v2 artifact as its validation baseline.

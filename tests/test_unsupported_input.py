@@ -94,6 +94,15 @@ async def test_chat_still_allows_courtesy_with_zero_vocabulary(monkeypatch):
 
 def test_dockerfile_builds_the_served_v3_artifact_and_keeps_v2():
     text = Path("Dockerfile").read_text(encoding="utf-8")
-    assert "RUN python ml/build_semantic_guard_v3.py --check-threshold" in text
-    assert "RUN python ml/build_semantic_guard_v2_artifact.py" in text
+    v3_build = text.index("RUN python ml/build_semantic_guard_v3.py --check-threshold")
+    v2_build = text.index("RUN python ml/build_semantic_guard_v2_artifact.py")
+    # The v3 build loads the v2 artifact as its baseline, so v2 must exist first.
+    assert v2_build < v3_build
     assert "BUILD_SEMANTIC_V3" not in text
+
+
+def test_ci_builds_v2_before_v3():
+    text = Path(".github/workflows/tests.yml").read_text(encoding="utf-8")
+    assert text.index("ml/build_semantic_guard_v2_artifact.py") < text.index(
+        "ml/build_semantic_guard_v3.py --check-threshold"
+    )

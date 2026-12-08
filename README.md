@@ -350,8 +350,8 @@ Build the SemanticGuard runtime artifacts without touching the held-out tests
 `SEMANTIC_GUARD_VERSION=v2` and the v2-mode tests):
 
 ```powershell
-python ml/build_semantic_guard_v3.py --check-threshold
 python ml/build_semantic_guard_v2_artifact.py
+python ml/build_semantic_guard_v3.py --check-threshold
 ```
 
 Then start the API:
@@ -399,8 +399,8 @@ Product release gate (only `requirements-dev.txt` is needed):
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python ml/build_semantic_guard_v3.py --check-threshold
 python ml/build_semantic_guard_v2_artifact.py
+python ml/build_semantic_guard_v3.py --check-threshold
 python -m pytest -m "not research" -q
 ```
 
@@ -422,7 +422,7 @@ the product release gate on pushes and pull requests. See
 [test contracts](tests/README.md).
 
 Current product suite (local run, 2026-12-08, Python 3.11.5):
-`python -m pytest -q` → **1087 passed / 15 xfailed / 0 failed**.
+`python -m pytest -q` → **1088 passed / 15 xfailed / 0 failed**.
 Historical baseline: the product marker command,
 `python -m pytest -m "not research" -q`, also reported **369 passed / 0 failed**
 before documentation polish at commit `db21325`;
