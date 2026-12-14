@@ -76,7 +76,7 @@ def _sanitize_detector_evidence(
             for key in ("triggered", "threshold", "semantic_safe_intent_override",
                         "intent_family", "original_semantic_score",
                         "payload_semantic_score", "known_terms",
-                        "unknown_words", "unsupported_input",
+                        "unknown_words", "word_list_known", "unsupported_input",
                         "unsupported_reason")
             if key in evidence
         }

@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 import joblib
 import sklearn
 
-from ...core.config import SEMANTIC_GUARD_VERSION, SEMANTIC_THRESHOLDS
+from ...core.config import SEMANTIC_GUARD_VERSION, SEMANTIC_THRESHOLDS, UNSUPPORTED_WORD_LIST
 from .semantic_views import score_text
 from .text_normalization import sanitize_text
+from .word_list import load_word_list
 
 
 MODEL_PATHS = {
@@ -21,6 +23,8 @@ BUILD_COMMANDS = {
     "v2": "python ml/build_semantic_guard_v2_artifact.py",
     "v3": "python ml/build_semantic_guard_v3.py",
 }
+# Versions with multi-view scoring, the unsupported-input rule and the extended courtesy list (v3.1).
+V3_FAMILY = frozenset({"v3"})
 DEFAULT_MODEL_PATH = MODEL_PATHS[SEMANTIC_GUARD_VERSION]   # artifact of the configured version
 ARTIFACT_FORMAT_VERSION = 1
 
@@ -37,6 +41,8 @@ class SemanticGuardResult:
     # word vocabulary, share of non-Latin letters, and which view gave the score.
     known_words: int | None = None
     unknown_words: int | None = None
+    # Of unknown_words, how many are in the Turkish/English word list; None when the list is off.
+    list_known_words: int | None = None
     foreign_ratio: float = 0.0
     best_view: str = "full"
 
@@ -50,6 +56,7 @@ class SemanticGuard:
         *,
         version: str | None = None,
         multi_view: bool | None = None,
+        word_list: bool | None = None,
     ):
         # version "v2": whole-text scoring of the frozen v2 artifact, v2 meta check, no v3.1 views and no
         # unsupported-input rule (see semantic_decision). version "v3": multi-view scoring, sha256 and
@@ -57,9 +64,15 @@ class SemanticGuard:
         self.version = (version or SEMANTIC_GUARD_VERSION).lower()
         if self.version not in MODEL_PATHS:
             raise ValueError("SemanticGuard version must be v2 or v3")
-        self.multi_view = (self.version == "v3") if multi_view is None else multi_view
+        self.multi_view = (self.version in V3_FAMILY) if multi_view is None else multi_view
         self.model_path = Path(model_path) if model_path is not None else MODEL_PATHS[self.version]
         self._model = None
+        # analyze() runs in a thread pool; the lock makes the lazy first load happen once.
+        self._load_lock = threading.Lock()
+        # Word list for the unsupported-input rule (v3 family only); default UNSUPPORTED_WORD_LIST.
+        use_list = UNSUPPORTED_WORD_LIST if word_list is None else word_list
+        self.word_list_enabled = bool(use_list) and self.version in V3_FAMILY
+        self._word_list = None
 
     @property
     def build_command(self) -> str:
@@ -143,11 +156,11 @@ class SemanticGuard:
         if (
             isinstance(threshold, bool)
             or not isinstance(threshold, (int, float))
-            or abs(threshold - SEMANTIC_THRESHOLDS["v3"]) > 1e-9
+            or abs(threshold - SEMANTIC_THRESHOLDS[self.version]) > 1e-9
         ):
             raise RuntimeError(
                 "SemanticGuard artifact threshold does not match "
-                f"SEMANTIC_THRESHOLDS['v3']={SEMANTIC_THRESHOLDS['v3']}: "
+                f"SEMANTIC_THRESHOLDS['{self.version}']={SEMANTIC_THRESHOLDS[self.version]}: "
                 f"artifact={threshold!r}. " + self._rebuild_hint
             )
 
@@ -171,7 +184,12 @@ class SemanticGuard:
     def _load_model(self):
         if self._model is not None:
             return self._model
+        with self._load_lock:
+            if self._model is None:
+                self._model = self._load_model_unlocked()
+        return self._model
 
+    def _load_model_unlocked(self):
         if not self.model_path.exists():
             raise RuntimeError(
                 "SemanticGuard model artifact not found. Run: " + self.build_command
@@ -193,12 +211,19 @@ class SemanticGuard:
                 "SemanticGuard model must implement predict_proba()."
             )
 
-        self._model = loaded_model
-        return self._model
+        return loaded_model
+
+    def _load_word_list(self):
+        if self.word_list_enabled and self._word_list is None:
+            with self._load_lock:
+                if self._word_list is None:
+                    self._word_list = load_word_list()   # fails closed on a missing or changed file
+        return self._word_list
 
     def ensure_ready(self) -> None:
-        """Load and validate the runtime artifact without scoring input."""
+        """Load and validate the runtime artifact (and word list, when on) without scoring input."""
         self._load_model()
+        self._load_word_list()
 
     def analyze(self, text: str) -> SemanticGuardResult:
         if not isinstance(text, str):
@@ -210,12 +235,14 @@ class SemanticGuard:
         # Invisible characters and look-alike letters would otherwise hide an
         # attack from the model. The v3 pipeline folds case/dotless-i/accents
         # itself (semantic_preproc), so training and inference match.
-        view = score_text(model, sanitize_text(text), multi_view=self.multi_view)
+        view = score_text(model, sanitize_text(text), multi_view=self.multi_view,
+                          word_list=self._load_word_list())
         return SemanticGuardResult(
             score=view.score,
             known_terms=view.known_terms,
             known_words=view.known_words,
             unknown_words=view.unknown_words,
+            list_known_words=view.list_known_words,
             foreign_ratio=view.foreign_ratio,
             best_view=view.best_view,
         )

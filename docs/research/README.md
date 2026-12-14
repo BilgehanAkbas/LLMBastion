@@ -1,11 +1,14 @@
 # Research status: paused
 
-SemanticGuard v3+ research is paused and archived externally; no research
-classifier was promoted. The product runs RuleGuard + SemanticGuard
-v2 with the benign-intent adapter and semantic threshold `0.51`.
+The October 2026 SemanticGuard v3 research described here was paused and archived externally. None of its classifiers
+was promoted.
 
-V3+ runtime/helpers, shadow observers, optional research dependencies and
-historical tests are absent from this product checkout. No collection,
+The product now runs RuleGuard + SemanticGuard v3.1 with the benign-intent adapter, the word-list rule and the
+long-input views, at semantic threshold `0.4943`; v2 (`0.51`) stays selectable. v3.1 and the later rounds are
+recorded in the repository instead: `docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md` and the newer acceptance documents.
+
+This checkout does not contain that research's runtime/helpers, shadow observers, optional research dependencies or
+historical tests. No collection,
 training, calibration or cloud run is planned.
 
 ## Maintainer archive
@@ -23,7 +26,7 @@ LLMBastion-research-archive/
 `future-reference/` holds earlier experiment sources and decision manifests;
 large artifacts remain elsewhere in the parent archive without duplicate
 copies. This maintainer-local archive is not distributed with the repository
-and is not required to build or test the product.
+and is not required to build or test the product. It may be deleted.
 
 To resume historical work, restore sources, tests and their inputs in a separate
 research workspace. Use the [product test contract](../../tests/README.md) for

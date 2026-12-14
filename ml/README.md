@@ -51,7 +51,7 @@ whose meta disagrees with its threshold is refused. Docker and CI build both art
   fails closed (RuntimeError, `/ready` 503) on any mismatch. `build_semantic_guard_v3.py --check-threshold`
   (used by the Dockerfile and CI) fails when a fresh selection disagrees with the config value.
 - Multi-view scoring (`app/guards/input/semantic_views.py`, shared by runtime and build): the effective score is the
-  max over the whole text, single sentences and 40-word/20-stride windows of long inputs, the inner text of narrow
+  max over the whole text, 40-word/20-stride and 12-word/6-stride windows and single sentences of long inputs, the inner text of narrow
   transformation wrappers (translate/summarize/fix/rewrite/shorten/repeat ... after a colon or inside quotes;
   analyse/classify/explain requests are not wrappers), decoded base64 payloads, and ROT13 / reversed text when most
   words are unknown to the model. RuleGuard additionally reads base64/ROT13/reversed views, separator views
@@ -74,3 +74,44 @@ whose meta disagrees with its threshold is refused. Docker and CI build both art
 - No final accuracy claim is made for v3 until the blind set and `locked_test_v3` have been measured once.
 - The v2 artifact and `build_semantic_guard_v2_artifact.py` stay selectable (see version selection above); build
   v2 before v3, because the v3 build scores the v2 artifact as its validation baseline.
+
+## Long-input views (runtime, 2026-12-14)
+
+The runtime reads inputs over 40 words in this order: 40-word windows, then 12-word windows (stride 6), then single
+sentences. Its view cap is 1000. Before this change, a long text of short harmless sentences could use up the old cap
+of 40 views before an attack at its end was read.
+
+- The rules, results and owner override are in `docs/LONG_INPUT_DILUTION_FIX.md`.
+- `eval_long_input_gate.py` is the gate script.
+- `build_semantic_guard_v3.py` still selects with the original v3.1 view set (`semantic_views.v31_candidate_views`),
+  so the adopted threshold 0.4943 reproduces.
+- The threshold was not re-selected for the new views.
+
+## Word-list rule for unsupported input (default on)
+
+`UNSUPPORTED_WORD_LIST=true` (the default) adds the Turkish/English word lists in `app/lexicon/` (sha256-pinned,
+fail-closed) to the unsupported-input rule only. It does not change scores or decoded views. A message is rescued only
+if at least one word is known and at most one word is in neither the model vocabulary nor the lists. This keeps an
+attack padded with list words from slipping through.
+
+- `eval_word_list_gate.py` runs the gate on the fixtures, the v4 validation split and 144 padded attacks.
+  `--final` runs the one-time measurement on the public test-only sets.
+- `eval_common.py` holds the shared helpers.
+- The gate needs the processed v4 dataset, which is not committed. Re-create it with
+  `scripts/fetch_external_datasets.py`, then `data/llmbastion_dataset_v4/build_v4.py`.
+- Rules and results: `docs/UNSUPPORTED_WORD_LIST_ACCEPTANCE.md`.
+
+## Model experiments that were not adopted
+
+Later rounds tried to cut v3.1's false positives and were stopped on 2026-12-13. Their code is archived outside the
+repository; the acceptance documents are the record.
+
+| Round | Idea | Outcome | Record |
+| --- | --- | --- | --- |
+| v3.2 to v3.4 | Lexicon features and threshold variants | Traded false positives for missed attacks | `docs/SEMANTIC_GUARD_V3_2_ACCEPTANCE.md` |
+| v4 | Retraining on public data | Gate failed | `docs/SEMANTIC_GUARD_V4_ACCEPTANCE.md` |
+| v5 | Fine-tuned multilingual-e5-small transformer | Gate failed: fewer attacks blocked, CPU p95 about 1.6 s | `docs/SEMANTIC_GUARD_V5_ACCEPTANCE.md` |
+| v5.1 | v5 with fewer views and a v3.1 backstop | See below | `docs/SEMANTIC_GUARD_V5_1_ACCEPTANCE.md` |
+
+v5.1 failed only on latency (p95 405 ms against a 200 ms limit). After an override it was measured once on the
+blind set, where it beat the default by just one false positive out of 110.

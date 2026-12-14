@@ -146,9 +146,14 @@ async def scenario(name, limit, queue_limit):
                 active_cancel = launch("active_cancel")
                 launch("timeout")
                 await wait_until(lambda: transport.active == 2)
+                # Guards run in a thread pool, so requests reach the admission queue in thread-completion order.
+                # Launch one at a time so the queue order ("slow" first) is the one this scenario asserts on.
                 launch("slow")
+                await wait_until(lambda: admission.queued == 1)
                 launch("normal1")
+                await wait_until(lambda: admission.queued == 2)
                 queued_cancel = launch("queued_cancel")
+                await wait_until(lambda: admission.queued == 3)
                 launch("normal2")
                 await wait_until(lambda: admission.queued == 4)
                 queued_peak = admission.queued

@@ -7,7 +7,7 @@
   "candidate": "C",
   "C": 32,
   "selected_threshold": 0.4943,
-  "joblib_sha256": "aa8f5744876ce96be89b6370790a3a8f9eca1446242295af796eeab878488d94",
+  "joblib_sha256": "d07a2f235c65ca018755b58f927d9473e247c6329c3ba9e8d99d607381cad4d0",
   "threshold_rule": "min validation FPR with recall(new subset) >= 0.95 and recall(all) >= 0.97, ties -> lower threshold (docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md)",
   "known_terms_source": "word vectorizer",
   "scoring": "max over views: whole text, sliding windows, wrapper inner text, decoded base64/ROT13/reversed",

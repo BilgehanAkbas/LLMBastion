@@ -1,0 +1,17 @@
+{
+  "builder": "build_v4.py",
+  "seed": 4004,
+  "external_manifest": "data/external/manifest.json",
+  "rows": {
+    "train": 9048,
+    "validation": 2201
+  },
+  "sha256": {
+    "train.jsonl": "eccf79516efd40a25c9ea895aae3615761ecc8cb4d6e33fc45bd51e378bb3486",
+    "validation.jsonl": "0a03b02a046c4563193880aa3ef8dc3a935b813b0f997f1643841a7200084c35"
+  },
+  "bytes": {
+    "train.jsonl": 11079039,
+    "validation.jsonl": 2690011
+  }
+}

@@ -105,4 +105,5 @@ def test_ci_builds_v2_before_v3():
     text = Path(".github/workflows/tests.yml").read_text(encoding="utf-8")
     assert text.index("ml/build_semantic_guard_v2_artifact.py") < text.index(
         "ml/build_semantic_guard_v3.py --check-threshold"
-    )
+    ) < text.index("pytest -m")
+    assert "fetch_external_datasets" not in text

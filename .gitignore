@@ -77,3 +77,14 @@ EKIP.md
 
 # Local report drafts
 docs/RAPOR_GUNCELLEMESI_*.md
+
+# External datasets (re-download with scripts/fetch_external_datasets.py)
+data/external/raw/
+
+# Processed v4 dataset (~14 MB): regenerate with `python scripts/fetch_external_datasets.py` followed by
+# `python data/llmbastion_dataset_v4/build_v4.py` (deterministic, seed 4004). No test or CI step depends on it.
+data/llmbastion_dataset_v4/data/*.jsonl
+
+# ML training environment (torch CUDA, transformers)
+.venv-ml/
+ml_models/

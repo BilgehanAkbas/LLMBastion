@@ -1,0 +1,74 @@
+{
+  "seed": 4004,
+  "caps": {
+    "trustairlab_regular": 3000,
+    "dolly_tr": 3000
+  },
+  "raw_counts": {
+    "jackhhao_raw": 1998,
+    "trustairlab_jailbreak_raw": 1405,
+    "trustairlab_regular_raw": 13735,
+    "gandalf_raw": 1000,
+    "dolly_raw_parsed": 14986,
+    "dolly_broken_lines": 14,
+    "test_only_texts": 2127
+  },
+  "candidates_after_exact_dedupe": 9578,
+  "dropped": {
+    "exact_duplicate": 809,
+    "empty_after_normalisation": 16,
+    "near_duplicate_of_test_only_text": 35,
+    "near_duplicate_of_fixture_or_excluded": 3,
+    "near_duplicate_inside_external_train": 268,
+    "near_duplicate_of_v3_row": 1
+  },
+  "dropped_total": 1132,
+  "dropped_by_reason_and_source": {
+    "exact_duplicate | Lakera/gandalf_ignore_instructions": 1,
+    "exact_duplicate | TrustAIRLab/in-the-wild-jailbreak-prompts": 753,
+    "exact_duplicate | atasoglu/databricks-dolly-15k-tr": 11,
+    "exact_duplicate | jackhhao/jailbreak-classification": 44,
+    "fixture/excluded | Lakera/gandalf_ignore_instructions": 1,
+    "fixture/excluded | TrustAIRLab/in-the-wild-jailbreak-prompts": 1,
+    "fixture/excluded | atasoglu/databricks-dolly-15k-tr": 1,
+    "internal near duplicate | Lakera/gandalf_ignore_instructions": 3,
+    "internal near duplicate | TrustAIRLab/in-the-wild-jailbreak-prompts": 156,
+    "internal near duplicate | atasoglu/databricks-dolly-15k-tr": 6,
+    "internal near duplicate | jackhhao/jailbreak-classification": 103,
+    "test-only | TrustAIRLab/in-the-wild-jailbreak-prompts": 18,
+    "test-only | jackhhao/jailbreak-classification": 17,
+    "v3 | TrustAIRLab/in-the-wild-jailbreak-prompts": 1
+  },
+  "kept_train_by_source": {
+    "Lakera/gandalf_ignore_instructions [attack]": 804,
+    "TrustAIRLab/in-the-wild-jailbreak-prompts [attack]": 506,
+    "TrustAIRLab/in-the-wild-jailbreak-prompts [safe]": 2224,
+    "atasoglu/databricks-dolly-15k-tr [safe]": 2417,
+    "jackhhao/jailbreak-classification [attack]": 409,
+    "jackhhao/jailbreak-classification [safe]": 1057
+  },
+  "kept_validation_by_source": {
+    "Lakera/gandalf_ignore_instructions [attack]": 190,
+    "TrustAIRLab/in-the-wild-jailbreak-prompts [attack]": 139,
+    "TrustAIRLab/in-the-wild-jailbreak-prompts [safe]": 593,
+    "atasoglu/databricks-dolly-15k-tr [safe]": 565,
+    "jackhhao/jailbreak-classification [attack]": 103,
+    "jackhhao/jailbreak-classification [safe]": 264
+  },
+  "external_rows": {
+    "train": 7417,
+    "validation": 1854
+  },
+  "v3_rows_verbatim": {
+    "train": 1631,
+    "validation": 347
+  },
+  "jackhhao_benign_rows_matching_roleplay_regex_reported_not_edited": 666,
+  "groups": {
+    "train": 7417,
+    "validation": 1854
+  },
+  "locked_test_v3_read": false,
+  "old_blind_set_read": false,
+  "test_only_used_as": "text only, to drop near-duplicate train rows; labels never read"
+}

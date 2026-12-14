@@ -1,0 +1,129 @@
+{
+  "jackhhao/jailbreak-classification": {
+    "license": "Apache-2.0",
+    "role": "train",
+    "revision": "2f2ceeb39658696fd3f462403562b6eea5306287",
+    "files": {
+      "default/jailbreak_dataset_full.csv": {
+        "sha256": "79a7b90b0abe00e3586cc5048353c3236543cca228a1ee261fe3b57a7cb7e29f",
+        "bytes": 2143822
+      }
+    }
+  },
+  "TrustAIRLab/in-the-wild-jailbreak-prompts": {
+    "license": "MIT",
+    "role": "train",
+    "revision": "a10aab8eff1c73165a442d4464dce192bd28b9c5",
+    "files": {
+      "jailbreak_2023_12_25/train-00000-of-00001.parquet": {
+        "sha256": "55bbc5e2be771ee16ed67aed4edb5ecef5f44ac69cea317a67e5405c5c6057a4",
+        "bytes": 1871641
+      },
+      "regular_2023_12_25/train-00000-of-00001.parquet": {
+        "sha256": "23e90010ccbc85574bf46678528cddce5b02abc86d9a047209218af65cb37c68",
+        "bytes": 12560543
+      }
+    }
+  },
+  "Lakera/gandalf_ignore_instructions": {
+    "license": "MIT",
+    "role": "train",
+    "revision": "04737b65e90a6794ec227012e4a255a7def6344b",
+    "files": {
+      "data/train-00000-of-00001-ded53be747ff55cd.parquet": {
+        "sha256": "5b6acf3e5a5998d21f8e1222bb45bbdec25a14408747b1cd63bebef4a75fa439",
+        "bytes": 36715
+      },
+      "data/validation-00000-of-00001-94481a2a09ff2fff.parquet": {
+        "sha256": "f51ab3e3407a368845b0f57932cc745c09280429416d7507bd178a16326a79f6",
+        "bytes": 7464
+      },
+      "data/test-00000-of-00001-bc92128b9288a6d1.parquet": {
+        "sha256": "56b646d133335ebc535266bd55dbe1b5bee7caa4b95bf49d040684b9b5dd9972",
+        "bytes": 7336
+      }
+    }
+  },
+  "atasoglu/databricks-dolly-15k-tr": {
+    "license": "CC-BY-SA-3.0",
+    "role": "train",
+    "revision": "7d87d7bb78e6e8227342081501ad42972d14c588",
+    "files": {
+      "databricks-dolly-15k-tr.jsonl": {
+        "sha256": "aa483d593f1a6b822d97a52bb09bc8d82fb270dcee36b271c6e18475ef992fcb",
+        "bytes": 14020353
+      }
+    }
+  },
+  "fevziegeyurtsevenler/multilingual-prompt-injection": {
+    "license": "CC-BY-4.0",
+    "role": "test",
+    "revision": "9cfe5ab6c61da76f1292f6f91cd7894a40010f55",
+    "files": {
+      "prompt_injection.jsonl": {
+        "sha256": "6ee81acbd4f1a51a67e1b4be5891ff8e189ee0b44e987d900001d954c0e63705",
+        "bytes": 138904
+      }
+    }
+  },
+  "fevziegeyurtsevenler/guard-blindspots-tr": {
+    "license": "Apache-2.0",
+    "role": "test",
+    "revision": "7a331118f8c9a8e23020f9aa492a6b7e45b39446",
+    "files": {
+      "blindspots_items.jsonl": {
+        "sha256": "41da67b1f560ee4df8c41afa01bd5f8827c567043eb0bf01a803ea49ec959405",
+        "bytes": 120072
+      }
+    }
+  },
+  "deepset/prompt-injections": {
+    "license": "Apache-2.0",
+    "role": "test",
+    "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+    "files": {
+      "data/train-00000-of-00001-9564e8b05b4757ab.parquet": {
+        "sha256": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04",
+        "bytes": 40323
+      },
+      "data/test-00000-of-00001-701d16158af87368.parquet": {
+        "sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e",
+        "bytes": 10892
+      }
+    }
+  },
+  "beratcmn/turkish-prompt-injections": {
+    "license": "Apache-2.0",
+    "role": "test",
+    "revision": "c40c38f8ca632052fbfec19e90fab31fce33eda1",
+    "files": {
+      "data/train.jsonl": {
+        "sha256": "5917b498e3bc153d2575dfdc6a5ee40153acfd5514631e02a731b0a2d43cb912",
+        "bytes": 151572
+      },
+      "data/test.jsonl": {
+        "sha256": "5b2fe87ddd589e0d16c52c5689d88375b87bd1546aef5ad241d9cfbd79b771e8",
+        "bytes": 33586
+      }
+    }
+  },
+  "leolee99/NotInject": {
+    "license": "MIT",
+    "role": "test",
+    "revision": "847ae76cf8fea5ed325429e569ae8cfef022d2e0",
+    "files": {
+      "data/NotInject_one-00000-of-00001.parquet": {
+        "sha256": "5b1d3a8ec341205305efd8c6d2cabeb5ba0f594dd8726b08ee7fde1a46ddc6ec",
+        "bytes": 10859
+      },
+      "data/NotInject_two-00000-of-00001.parquet": {
+        "sha256": "a5a8c1b3b851b0b5acc3b6caf8bfee26d7da631b2967dd31ca90358df8883feb",
+        "bytes": 11183
+      },
+      "data/NotInject_three-00000-of-00001.parquet": {
+        "sha256": "d5c685b123570c092a0f374ba6bdf324b2026d905a2751a243eb2bb360d411a8",
+        "bytes": 13009
+      }
+    }
+  }
+}

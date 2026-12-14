@@ -9,6 +9,8 @@ allowed because the model happens to score it low. A message is refused with the
   2. at least UNSUPPORTED_UNKNOWN_WORD_MIN alphabetic words (courtesy words excluded) are unknown and they are
      more than UNSUPPORTED_UNKNOWN_WORD_RATIO of all such words (one known word cannot vouch for the rest);
   3. more than UNSUPPORTED_FOREIGN_SCRIPT_RATIO of its letters are non-Latin (Cyrillic, CJK, Arabic ...).
+With UNSUPPORTED_WORD_LIST on, a message whose words are all (but at most one) in the vocabulary or the
+Turkish/English word list (4+ letters) is exempt from 1 and 2; otherwise 1 and 2 apply unchanged.
 Only flags and integer counts go to the audit evidence, never the text.
 """
 from __future__ import annotations
@@ -23,7 +25,10 @@ from ...core.config import (
 from ...services.risk_engine import RiskAssessment, RiskEngine
 from .benign_intent import SemanticIntentSignal, adapt_semantic_signal
 from .rule_guard import RuleGuardResult
-from .semantic_guard import SemanticGuard, SemanticGuardResult
+from .semantic_guard import V3_FAMILY, SemanticGuard, SemanticGuardResult
+
+# Words neither in the vocabulary nor in the word list that a rescued message may contain.
+WORD_LIST_MAX_UNLISTED = 1
 
 
 @dataclass(frozen=True)
@@ -43,7 +48,7 @@ def decide_semantic(
 ) -> SemanticDecision:
     # The unsupported-input rule, the v3.1 courtesy additions and the multi-view scores belong to v3 only.
     # v2 was never tested with them and already fails closed on unknown input (intercept 0.5168 > 0.51).
-    v3 = getattr(semantic_guard, "version", "v3") == "v3"
+    v3 = getattr(semantic_guard, "version", "v3") in V3_FAMILY
     signal = adapt_semantic_signal(
         text, rule_result, semantic_result.score, risk_engine.semantic_threshold,
         known_terms=semantic_result.known_terms,
@@ -55,8 +60,18 @@ def decide_semantic(
     known = getattr(semantic_result, "known_words", None)
     unknown = getattr(semantic_result, "unknown_words", None)
     foreign = getattr(semantic_result, "foreign_ratio", 0.0) or 0.0
+    # Word list on (UNSUPPORTED_WORD_LIST): the list only rescues a message whose words are all (but at most
+    # one) in the vocabulary or the list; it never changes the ratio, which padding with list words could lower.
+    list_known = getattr(semantic_result, "list_known_words", None)
+    rescued = (
+        list_known is not None and known is not None and unknown is not None
+        and known + list_known >= 1 and unknown - list_known <= WORD_LIST_MAX_UNLISTED
+    )
     if not v3:
         reason = None
+    elif rescued:
+        if foreign > UNSUPPORTED_FOREIGN_SCRIPT_RATIO:
+            reason = "foreign_script"
     elif known_terms == 0 and signal.intent_family is None:
         reason = "no_known_word"
     elif (known is not None and unknown is not None and unknown >= UNSUPPORTED_UNKNOWN_WORD_MIN
@@ -75,6 +90,8 @@ def decide_semantic(
         evidence["known_terms"] = int(semantic_result.known_terms)
     if unknown is not None:
         evidence["unknown_words"] = int(unknown)
+    if list_known is not None:
+        evidence["word_list_known"] = int(list_known)
     if unsupported:
         evidence["unsupported_input"] = True
         evidence["unsupported_reason"] = reason

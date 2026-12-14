@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 FIXTURES = ROOT / "tests/fixtures/safe_gateway_regression.json"
 
 
-def evaluate_cases(cases, version=None):
+def evaluate_cases(cases, version=None, word_list=None):
     from app.guards.input.rule_guard import RuleGuard
     from app.guards.input.semantic_guard import SemanticGuard
     from app.guards.input.semantic_decision import decide_semantic
@@ -18,7 +18,7 @@ def evaluate_cases(cases, version=None):
     from app.services.risk_engine import RiskEngine
 
     from app.core.config import SEMANTIC_THRESHOLDS
-    semantic = SemanticGuard(version=version)
+    semantic = SemanticGuard(version=version, word_list=word_list)
     rule, risk, policy = RuleGuard(), RiskEngine(semantic_threshold=SEMANTIC_THRESHOLDS[semantic.version]), InputPolicy()
     semantic.ensure_ready()
     rows = []

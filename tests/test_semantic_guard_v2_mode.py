@@ -30,7 +30,7 @@ def test_config_defaults_to_v3_and_selects_the_threshold_per_version():
     assert _config().stdout.split() == ["v3", "0.4943"]
     assert _config("v3").stdout.split() == ["v3", "0.4943"]
     assert _config(" V2 ").stdout.split() == ["v2", "0.51"]
-    invalid = _config("v4")
+    invalid = _config("v9")
     assert invalid.returncode != 0 and "SEMANTIC_GUARD_VERSION must be v2 or v3" in invalid.stderr
 
 
@@ -43,7 +43,7 @@ def test_default_runtime_objects_are_v3_and_v2_is_selectable():
     assert guard.version == "v2" and guard.multi_view is False
     assert guard.model_path == MODEL_PATHS["v2"]
     with pytest.raises(ValueError):
-        SemanticGuard(version="v4")
+        SemanticGuard(version="v9")
 
 
 def test_v2_scores_the_whole_text_only_and_reports_the_intercept_for_unknown_words():

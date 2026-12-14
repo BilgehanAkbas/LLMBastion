@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette import status
+from starlette.concurrency import run_in_threadpool
 
 from ..core.config import GROQ_MODEL
 from ..core.observability import get_request_id, log_event
@@ -56,7 +57,7 @@ async def guard(request: GuardRequest, db: db_dependency):
 
     semantic_started = time.perf_counter()
     try:
-        semantic_result = semantic_guard.analyze(request.input)
+        semantic_result = await run_in_threadpool(semantic_guard.analyze, request.input)   # CPU-bound, see gateway
     except RuntimeError as exc:
         log_event(
             logger,
@@ -70,8 +71,8 @@ async def guard(request: GuardRequest, db: db_dependency):
         ) from exc
     semantic_latency_ms = (time.perf_counter() - semantic_started) * 1000
 
-    semantic_decision = decide_semantic(
-        request.input, rule_result, semantic_result, semantic_guard, risk_engine,
+    semantic_decision = await run_in_threadpool(
+        decide_semantic, request.input, rule_result, semantic_result, semantic_guard, risk_engine,
     )
     assessment = semantic_decision.assessment
     decision = input_policy.decide_assessment(assessment)

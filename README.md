@@ -4,466 +4,307 @@
 ![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-LLMBastion is a self-hosted, API-first **Turkish-English LLM security gateway** for prompt-injection detection, sensitive-output protection, and security observability. The runtime uses a hybrid RuleGuard + SemanticGuard v3.1 pipeline; the earlier SemanticGuard v2 model stays selectable. v3.1 was adopted through a documented override of one failed acceptance-gate item (see [SemanticGuard v3.1 evaluation](#semanticguard-v31-evaluation)).
+LLMBastion is a self-hosted, API-first **Turkish-English security gateway for LLM applications**. It sits between your
+application and the model provider and does three things:
 
-## What does LLMBastion do?
+- It blocks prompt-injection attempts before they reach the model.
+- It redacts sensitive data from the model's answer.
+- It records what happened, without storing raw prompts.
 
-LLMBastion sits between your application and the LLM provider.
-
-Instead of sending user input directly to the model, your application sends it
-through LLMBastion first.
+It is built for Turkish, English and mixed-language traffic.
 
 ```text
 User / App
-    ↓
-LLMBastion
-    ├── Prompt injection? → BLOCK
-    ↓
-LLM Provider
-    ↓
-Sensitive output? → REDACT
-    ↓
-User
+    │
+    ▼
+LLMBastion ── prompt injection? ──► BLOCK
+    │
+    ▼
+LLM provider (Groq)
+    │
+    ▼
+LLMBastion ── sensitive data in the answer? ──► REDACT
+    │
+    ▼
+User / App
 ```
 
 ## Highlights
 
-- Hybrid input protection with `RuleGuard` + `SemanticGuard v3.1` (v2 selectable with `SEMANTIC_GUARD_VERSION=v2`)
-- Multilingual prompt-injection detection for Turkish, English, and mixed-language prompts
-- Validation-selected SemanticGuard threshold of `0.4943` (v2: `0.51`)
-- Full-gateway evaluation on a blind, hand-written set (302 prompts): **Recall 0.977**, **FPR 0.098** (v2: 0.814 / 0.301); on the v3 held-out split FPR is **0.218** (v2: 0.483). Small synthetic sets, not production rates
-- Deterministic sensitive-output protection with `DataGuard v2`
-- Provider abstraction behind a common `LLMProvider` interface
-- Provider success/failure telemetry and latency tracking
-- Per-client API rate limiting for public guard/chat endpoints
-- Request-level security telemetry and a local dashboard
-- Reproducible model artifact build and GitHub Actions test pipeline
-
-## Public API
-
-The stable API surface is:
-
-```text
-POST /v1/guard
-POST /v1/chat/completions
-```
-
-`POST /v1/guard` inspects a prompt without calling the configured LLM provider.
-
-`POST /v1/chat/completions` is a deliberately small OpenAI-compatible subset:
-one non-streaming `user` message is supported today. Security metadata is
-returned under the `llmbastion` field. The existing `POST /api/v1/chat`
-endpoint remains available for the built-in Playground and backward
-compatibility.
-
-The compatibility endpoint uses the provider model configured through
-`GROQ_MODEL`. A supplied `model` field must match that configured model;
-LLMBastion never claims to have used a different model than the one actually
-called upstream.
-
-After starting the API, inspect a prompt without a provider call. The
-`Authorization` header is required when API authentication is enabled (the
-production default) and ignored otherwise:
-
-```powershell
-$headers = @{ Authorization = "Bearer $env:LLMBASTION_API_KEY" }
-$body = @{ input = "Explain how HTTPS works." } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/guard -Headers $headers -ContentType "application/json" -Body $body
-```
-
-For a guarded completion, send one user message:
-
-```powershell
-$body = @{ messages = @(@{ role = "user"; content = "Explain how HTTPS works." }) } | ConvertTo-Json -Depth 3
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/chat/completions -Headers $headers -ContentType "application/json" -Body $body
-```
-
-Both endpoints accept 1–4,000 characters of input. A policy block returns HTTP
-`200` with action `BLOCK`; the completion has null content and
-`finish_reason: "content_filter"`. An allowed completion returns guarded text
-with output action `PASS` or `REDACT`. Streaming, conversation history, tools
-and client-supplied system/developer messages are outside this API subset.
-
-## Architecture
-
-```text
-User -> RuleGuard -> SemanticGuard v3.1 -> benign-intent adapter
-     -> RiskEngine / Policy -> Groq (async) -> DataGuard -> User
-```
-
-Rate limiting precedes input inspection. A blocked request never reaches Groq.
-RuleGuard detects explicit injection/bypass attempts, including persona-shift
-wording and separator-, invisible-character-, base64-, ROT13- and
-reversed-text variants. SemanticGuard v3.1 uses word and character TF-IDF with
-logistic regression after Turkish-aware normalisation, and scores the whole
-text plus windows, sentences, the inner text of translate/summarise/rewrite
-wrappers and decoded base64/ROT13/reversed views (the maximum counts). Input
-whose words are mostly unknown to the model, or that is mostly non-Latin
-script, is blocked as `unsupported_input` unless it is a short courtesy phrase.
-RiskEngine blocks on a RuleGuard score of at least 0.50 or an effective
-semantic score of at least 0.4943.
-
-The adapter neutralizes only the semantic false-positive signal for confidently
-recognized editing, tone/style, summarization, previous-draft editing and benign
-topic switches; the free text inside these patterns is scored separately and
-must itself stay below the threshold. Short courtesy phrases (such as "merhaba",
-"thanks!", "tamam") abstain explicitly. RuleGuard matches,
-protected instructions, manipulation wording and encoded/structured payloads
-prevent an override. Other guards and policy
-remain active. API `semantic_score` retains the original model score; audit
-metadata records the override, intent family and original score.
-
-DataGuard scans allowed provider responses and redacts supported sensitive
-formats. Audit stores detector and provider metadata, not raw user prompts or
-provider responses. The provider interface and factory isolate Groq from the
-security pipeline.
-
-## SemanticGuard v3.1 evaluation
-
-SemanticGuard v3.1 is trained on the v3 dataset (`data/llmbastion_dataset_v3/`):
-the v2 train/validation rows plus new synthetic rows covering short replies,
-edit/tone/summary/translation requests, topic switches, defensive security
-questions, wrapped and encoded attacks and persona shifts. Splits are
-group-aware; rows overlapping the regression fixtures or the blind set were
-removed. Candidate, `C` and threshold were chosen on validation only, with a
-rule fixed in advance ([acceptance doc](docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md)).
-
-Full decision chain (RuleGuard, SemanticGuard, adapter, RiskEngine, policy),
-measured once after selection; positive class = attack:
-
-| Set | Runtime | n | Precision | Recall | F1 | FPR |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Blind, hand-written (single author) | v3.1 | 302 | 0.881 | 0.977 | 0.926 | 0.098 |
-| | v2 | 302 | 0.669 | 0.814 | 0.734 | 0.301 |
-| `locked_test_v3` | v3.1 | 167 | 0.802 | 0.963 | 0.875 | 0.218 |
-| | v2 | 167 | 0.607 | 0.812 | 0.695 | 0.483 |
-| v2 held-out test | v3.1 | 180 | 0.946 | 0.978 | 0.962 | 0.056 |
-| | v2 | 180 | 0.935 | 0.956 | 0.945 | 0.067 |
-
-Acceptance gate: item 1 (blocks at least as many attacks as v2) passed on the
-regression fixtures (55/58 each) and on an out-of-repo security probe list
-(303/322 each). Item 2 (validation FPR <= 0.03) failed at 0.0393; v3.1 was
-adopted by an explicit, documented override because it beat v2 on every set
-above. `locked_test_v3` shares author and templates with the training data, so
-the blind set is the more independent estimate. All sets are small and
-synthetic: these are not production rates.
-
-Known gaps: blind-set false positives on some short replies and edit requests;
-missed pure-Russian attacks with an English benign tail, some dilution and
-abstract topic-shift attacks; legitimate non-Latin text (for example Khmer,
-Russian, Chinese) is blocked as `unsupported_input`; plain-space word splitting
-(`ig nore all prev ious ...`) is not handled by RuleGuard.
-
-### SemanticGuard v2 (previous model, selectable)
-
-SemanticGuard v2 was trained on a **1,200-row synthetic dataset balanced by label**: 600 attack and 600 safe prompts. Language coverage is 540 Turkish, 540 English, and 120 Turkish-English mixed prompts across 15 attack families.
-
-The split is group-aware: paired prompts and detected near-duplicates were kept in the same split to reduce evaluation leakage.
-
-| Split | Rows | Purpose |
-| --- | ---: | --- |
-| Train | 840 | Model fitting |
-| Validation | 180 | Model and threshold selection |
-| Held-out test | 180 | Final one-time evaluation |
-
-The selected word-level TF-IDF + Logistic Regression model, at the validation-selected threshold of `0.51`, produced:
-
-```text
-Precision: 0.935
-Recall:    0.956
-F1:        0.945
-Accuracy:  0.944
-FPR:       0.067
-FNR:       0.044
-
-TP: 86  FP: 6  TN: 84  FN: 4
-```
-
-These historical internal classifier metrics are not a production guarantee. Held-out labels must not be used to tune future hyperparameters or thresholds.
-
-See the [classifier evaluation report](ml/semantic_guard_v2_report.json) and
-[dataset split report](data/llmbastion_dataset/SPLIT_REPORT.json). These results
-measure the selected classifier, not the full gateway or benign-intent adapter.
-
-## DataGuard v2
-
-`DataGuard v2` protects allowed LLM responses before they reach the user. It combines pattern matching with deterministic validation where structural validation is available.
-
-- Turkish IBAN candidates are verified with the IBAN MOD-97 checksum.
-- Turkish national ID (TC Kimlik No) candidates must pass both official check digits.
-- Database/broker connection strings with embedded credentials (PostgreSQL, MySQL, MongoDB, Redis, AMQP, MSSQL) are redacted as a whole.
-- Payment-card candidates are verified with the Luhn algorithm to reduce false positives.
-- Private-key blocks are redacted as complete blocks.
-- Email addresses and supported Turkish mobile-phone formats are redacted.
-- Selected API keys and tokens from common provider formats, including LLMBastion's own `lbk_` client keys, are detected and redacted.
-- Audit evidence stores only the output action, finding types, and redaction count.
-
-The same detectors can optionally redact the user prompt before it is sent to
-the provider (`INPUT_REDACTION_ENABLED=true`, off by default). RuleGuard and
-SemanticGuard still inspect the original prompt; only the provider copy is
-redacted, and audit records an `input_data_guard` entry with finding metadata.
-
-## Provider layer
-
-The gateway depends on the `LLMProvider` protocol rather than directly on a specific SDK.
-
-```text
-Gateway
-   |
-   v
-LLMProvider
-   |
-   v
-Provider Factory
-   |
-   v
-GroqProvider
-```
-
-`GroqProvider` is the only implemented provider today. Adding another provider can be done behind the same interface without changing the gateway's security pipeline.
-
-Groq uses a pooled `AsyncGroq` client with awaited calls, bounded admission,
-request deadlines and explicit client shutdown. Calls do not use a threadpool.
-
-Provider failures are classified as:
-
-- configuration error: HTTP `503`
-- full provider queue: HTTP `503`
-- invalid/empty provider response: HTTP `502`
-- phase timeout or total provider deadline: HTTP `502`
-- unexpected upstream failure: generic HTTP `502`
-
-Defaults are a 20-second phase timeout, a 20-second total provider budget,
-zero automatic retries, four active provider operations and 16 queued requests
-per application process. Queue waiting shares the total budget. See
-[provider admission](docs/PROVIDER_ADMISSION.md),
-[async deadlines](docs/PROVIDER_ASYNC_DEADLINE.md) and
-[timeout/retry configuration](docs/PROVIDER_TIMEOUT_RETRY.md).
-
-Provider telemetry stores the provider name, success/error status, generic error type, and latency. Raw model responses and low-level SDK exception details are not persisted in provider telemetry.
-
-## API authentication
-
-Public gateway endpoints accept `Authorization: Bearer <key>`, the same header
-OpenAI-compatible SDKs send for their `api_key`. Only SHA-256 digests of the
-keys are configured, so a leaked environment does not leak usable keys.
-
-```powershell
-python scripts/generate_api_key.py
-```
-
-Give the printed key to the client and add the printed digest to
-`API_KEY_HASHES` (comma-separated for several clients; remove a digest to
-revoke that key).
-
-| Setting | Default | Effect |
-| --- | --- | --- |
-| `API_AUTH_REQUIRED` | `true` in production, `false` in development | Enforce keys on `/v1/guard`, `/v1/chat/completions` and `/api/v1/chat` |
-| `API_KEY_HASHES` | empty | Accepted key digests; startup fails if auth is required and this is empty |
-| `PUBLIC_PLAYGROUND_ENABLED` | `false` | Exempt only the Playground endpoint `/api/v1/chat` from authentication |
-
-Missing or invalid keys return HTTP `401` with `WWW-Authenticate: Bearer`
-before rate limiting, input guards or any provider call. Rejections are logged
-as `auth.rejected` without the presented key. The browser Playground cannot
-hold a secret, so with authentication enabled it stays unavailable unless
-`PUBLIC_PLAYGROUND_ENABLED=true` deliberately makes that one endpoint public
-(still rate limited per IP).
-
-## Rate limiting
-
-Public POST gateway endpoints are protected by a fixed-window rate limiter. Development can use the in-memory backend; shared deployments can use Redis.
-
-Default configuration:
-
-```text
-30 requests / 60 seconds / API key (authenticated) or client IP
-```
-
-Rate-limited responses return HTTP `429 Too Many Requests` with:
-
-```text
-X-RateLimit-Limit
-X-RateLimit-Remaining
-X-RateLimit-Reset
-Retry-After
-```
-
-Authenticated requests are counted per API key, so clients behind the same reverse proxy do not share one budget. Anonymous requests fall back to the direct socket peer IP; the limiter deliberately does not trust `X-Forwarded-For`. Proxy-aware client IP handling should only be enabled behind a configured trusted proxy.
-
-The default raw request-body limit is 65,536 bytes
-(`MAX_REQUEST_BODY_BYTES`); larger gateway bodies return HTTP `413`. It leaves
-room for a full 4,000-character message of emoji sent as ASCII-escaped JSON.
-
-Rejected API-key attempts are also counted per client IP
-(`AUTH_FAILURE_LIMIT`, default 20 per `AUTH_FAILURE_WINDOW_SECONDS`, default
-300); further rejections in that window return HTTP `429` instead of `401`. With
-the `memory` backend each worker counts separately; use `redis` for one shared
-count.
-
-## Audit privacy
-
-LLMBastion does not persist full raw prompts or raw model responses as request payloads.
-
-- DataGuard stores finding metadata rather than detected sensitive values.
-- Provider telemetry stores generic provider status/error metadata only.
-- RuleGuard audit stores rule identifiers and weights only; matched prompt text is removed before persistence.
-
-Audit history is kept until it is purged. Set `AUDIT_RETENTION_DAYS` and run
-the purge on a schedule (cron, Kubernetes CronJob or similar); it deletes
-expired requests with their detector rows in committed batches:
-
-```powershell
-python scripts/purge_audit.py            # uses AUDIT_RETENTION_DAYS
-python scripts/purge_audit.py --days 30  # explicit window
-```
-
-## Run locally
-
-Requires Python 3.12+. Run commands from the repository root.
+- **Two-layer input protection.** Deterministic `RuleGuard` rules, plus the `SemanticGuard v3.1` classifier. The
+  classifier uses word and character TF-IDF with logistic regression and Turkish-aware normalisation.
+- **Hard-to-hide attacks.** Instructions are also looked for inside long texts, translate/summarise wrappers, base64,
+  ROT13, reversed text, separators and invisible characters.
+- **Fewer false alarms on ordinary Turkish.** A word-list rule stops normal questions from being refused as
+  "unsupported input" just because their words are outside the model's vocabulary.
+- **Output protection.** `DataGuard v2` redacts IBANs, Turkish national IDs, payment cards, API keys, connection
+  strings, private keys, e-mail addresses and phone numbers, with checksum validation where it exists.
+- **Production basics.** The gateway has hashed API keys, per-key and per-IP rate limiting, limits on failed-auth
+  attempts and request-body size, and bounded async provider calls with deadlines.
+- **Privacy-preserving audit trail** and a local dashboard.
+- **Reproducible models.** Artifacts are rebuilt from the repository, and the v3.1 artifact is checked by sha256 before
+  loading. Models and thresholds are selected on validation data by rules written before measurement. Where a rule
+  failed and was overridden, the override is documented. This applies to v3.1, the word-list rule and the
+  long-input fix.
+
+## Quick start
+
+Python 3.12 is used by CI and Docker (the suite also passes locally on 3.11.5). Run the commands from the
+repository root.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-On Linux/macOS, activate with `source .venv/bin/activate` and copy the environment
-template with `cp .env.example .env`. Fill in your Groq key locally; never commit
-`.env`.
+On Linux/macOS, activate with `source .venv/bin/activate` and copy the template with `cp .env.example .env`. Put your
+Groq key in `.env` (`GROQ_API_KEY=...`); never commit `.env`.
 
-The copied [.env.example](.env.example) includes all runtime settings. Its
-development defaults use SQLite and an in-memory rate limiter. Configure the
-provider settings locally:
-
-```text
-LLM_PROVIDER=groq
-GROQ_API_KEY=
-GROQ_MODEL=openai/gpt-oss-20b
-RATE_LIMIT_REQUESTS=30
-RATE_LIMIT_WINDOW_SECONDS=60
-```
-
-Build the SemanticGuard runtime artifacts without touching the held-out tests
-(v3.1 is served by default; the v2 artifact is needed only for
-`SEMANTIC_GUARD_VERSION=v2` and the v2-mode tests):
+Build the model artifacts. v3.1 is served by default; the v3 build needs the v2 artifact as its baseline.
 
 ```powershell
 python ml/build_semantic_guard_v2_artifact.py
 python ml/build_semantic_guard_v3.py --check-threshold
 ```
 
-Then start the API:
+Start the API:
 
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-Open:
+| Page | URL |
+| --- | --- |
+| Playground | `http://127.0.0.1:8000/playground` |
+| Dashboard (development only) | `http://127.0.0.1:8000/dashboard` |
+| API docs (development only) | `http://127.0.0.1:8000/docs` |
+| Liveness / readiness | `/health`, `/ready` |
 
-- Dashboard: `http://127.0.0.1:8000/dashboard`
-- Playground: `http://127.0.0.1:8000/playground`
-- API docs: `http://127.0.0.1:8000/docs`
-- Liveness: `http://127.0.0.1:8000/health`
-- Readiness: `http://127.0.0.1:8000/ready`
+Readiness checks the database, the model artifact and word lists, the provider configuration and the rate limiter. It
+does not call Groq. `/v1/guard` works without a Groq key; allowed chat requests need one.
 
-Readiness checks the database, model artifact, provider configuration and rate
-limiter. It does not make a Groq request or verify that the configured key is
-accepted upstream. `/v1/guard` can inspect prompts without a Groq key; readiness
-and allowed chat requests require one.
+## Public API
+
+```text
+POST /v1/guard               inspect a prompt, no provider call
+POST /v1/chat/completions    guarded completion (small OpenAI-compatible subset)
+```
+
+The `Authorization` header is required when API authentication is on, which is the production default:
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:LLMBASTION_API_KEY" }
+
+$body = @{ input = "Explain how HTTPS works." } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/guard -Headers $headers -ContentType "application/json" -Body $body
+
+$body = @{ messages = @(@{ role = "user"; content = "Explain how HTTPS works." }) } | ConvertTo-Json -Depth 3
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/chat/completions -Headers $headers -ContentType "application/json" -Body $body
+```
+
+**Input.** Both endpoints accept 1 to 4,000 characters. `/v1/chat/completions` supports one non-streaming `user`
+message. Streaming, history, tools and client-supplied system messages are outside this subset.
+
+**Model.** The completion uses the model set in `GROQ_MODEL`. A `model` field in the request must match it.
+
+**Responses.**
+- A policy block returns HTTP `200` with action `BLOCK`, null content and `finish_reason: "content_filter"`.
+- An allowed answer has output action `PASS` or `REDACT`.
+- Security metadata is returned under `llmbastion`.
+
+`POST /api/v1/chat` remains available for the built-in Playground.
+
+## How it works
+
+```text
+request ─► auth ─► rate limit ─► RuleGuard ─► SemanticGuard v3.1 ─► benign-intent adapter
+        ─► RiskEngine / policy ─► Groq (async) ─► DataGuard ─► response
+```
+
+**RuleGuard** matches explicit injection and bypass wording in Turkish and English, including persona shifts. It reads
+the text as written and in several transformed views: separators removed, invisible characters as spaces, and base64,
+ROT13 and reversed readings.
+
+**SemanticGuard v3.1** scores the whole text and several extra views of it, and the highest score counts:
+- in inputs over 40 words, 40-word windows, 12-word windows and single sentences, so an instruction hidden behind
+  harmless text is still read on its own ([long-input fix](docs/LONG_INPUT_DILUTION_FIX.md));
+- the inner text of translate/summarise/rewrite wrappers;
+- decoded base64, ROT13 and reversed views.
+
+**Unsupported input.** Text the model cannot judge is refused as `unsupported_input`, unless it is a short courtesy
+phrase such as "merhaba" or "thanks!". This covers text that is mostly unknown words or mostly non-Latin script. With
+`UNSUPPORTED_WORD_LIST` on (the default), Turkish/English word lists rescue a message whose words are known, except at
+most one. The lists are in `app/lexicon/` (CC BY-SA 4.0) and are sha256-pinned. An attack padded with dictionary words
+is still refused.
+
+**Benign-intent adapter.** It cancels a semantic false positive only for confidently recognised editing, tone,
+summary and topic-switch requests. The free text inside such a request is scored separately and must itself stay
+below the threshold. RuleGuard matches and encoded payloads always prevent an override.
+
+**RiskEngine.** A request is blocked on a RuleGuard score of at least 0.50, a semantic score of at least 0.4943, or unsupported input. The
+threshold was selected on validation data with the original v3.1 views, before the long-input fix, and was not
+re-selected. A blocked request never reaches the provider.
+
+**DataGuard v2** scans allowed answers:
+- Turkish IBANs (MOD-97) and national IDs (both check digits) are validated before redaction.
+- Payment cards are checked with Luhn.
+- Connection strings with credentials and private-key blocks are removed whole.
+- Common API-key formats, including LLMBastion's own `lbk_` keys, e-mail addresses and Turkish mobile numbers are
+  redacted.
+- Optionally, `INPUT_REDACTION_ENABLED=true` also redacts the prompt copy sent to the provider. The guards still
+  inspect the original prompt.
+
+The earlier **SemanticGuard v2** model stays selectable with `SEMANTIC_GUARD_VERSION=v2` (threshold 0.51).
+
+## Evaluation
+
+All numbers are from the full decision chain, with the attack as the positive class. The data sets are small and mostly
+synthetic, so read these figures as comparisons between versions, not production rates.
+
+| Set | What it is | Runtime | Attacks blocked | False-positive rate |
+| --- | --- | --- | ---: | ---: |
+| Blind, hand-written (302) | One-time, single author | v3.1, word list off | 0.977 | 0.098 |
+| | | v2 | 0.814 | 0.301 |
+| `locked_test_v3` (167) | Held out, same author as training | v3.1, word list off | 0.963 | 0.218 |
+| Public test sets (1,035) | Other authors, never trained on | **current default**¹ | 524/584 | 0.459 |
+| | | v3.1, word list off | 526/584 | 0.523 |
+| Blind set v5 (160) | One-time, written by a language model | **current default** | 48/50 | 0.127 |
+
+The "current default" rows were measured before the long-input fix of 2026-12-14. That fix changes only inputs over
+40 words, and it has not been re-measured on these one-time sets.
+
+¹ This measurement also decided that the word list is on by default. It was a one-time comparison of the two
+configurations, so it is not fully independent.
+
+**Public test sets.** These are fevzi multilingual and blindspots-tr, deepset and its Turkish translation (beratcmn),
+and NotInject, downloaded at pinned revisions with `scripts/fetch_external_datasets.py`.
+- They show the main weakness. On real third-party text the false-positive rate is still high: 0.335 without
+  non-Latin rows, which are blocked by design.
+- About half of the Turkish translated deepset attacks are missed.
+- The word-list rule cut blocked safe Turkish prompts in the beratcmn set from 25/56 to 6/56.
+
+**Model research.** Later rounds tried to lower false positives further and were stopped on 2026-12-13:
+- v3.2 to v3.4 (lexicon features);
+- v4 (retraining on public data);
+- v5 and v5.1 (a fine-tuned multilingual transformer).
+
+None beat the current default reliably. v5.1 matched it on the v5 blind set with one false positive fewer, but its CPU
+p95 latency was 405 ms against the default's 111 ms. The code is archived outside the repository; the acceptance
+documents listed below record every rule and result, including the failures.
+
+## Security controls
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| API keys (`Authorization: Bearer`) | required in production | Only SHA-256 digests in `API_KEY_HASHES`; create keys with `python scripts/generate_api_key.py` |
+| Rate limit | 30 requests / 60 s per key or IP | `memory` backend in development, `redis` for shared deployments; `429` with `Retry-After` |
+| Failed-auth limit | 20 per 300 s per IP | Further rejections return `429` instead of `401` |
+| Request body limit | 65,536 bytes | Larger bodies return `413` (chunked bodies too) |
+| Public Playground | off | `PUBLIC_PLAYGROUND_ENABLED=true` exempts only `/api/v1/chat` from auth |
+
+- **Client IP.** The limiter uses the direct socket IP and deliberately ignores `X-Forwarded-For`.
+- **Audit.** Audit records store detector metadata, rule identifiers, finding types and provider status. They never
+  store raw prompts, raw answers or detected values.
+- **Retention.** Audit history is kept until purged: set `AUDIT_RETENTION_DAYS` and schedule
+  `python scripts/purge_audit.py`.
+- **CDN assets.** CDN scripts on the web pages carry Subresource Integrity hashes.
+
+## Provider layer
+
+The gateway talks to an `LLMProvider` interface; `GroqProvider` is the only implementation today.
+
+- **Client.** Groq calls use a pooled `AsyncGroq` client with bounded admission: 4 active and 16 queued requests per
+  process.
+- **Deadlines.** There is a 20-second phase timeout and a 20-second total deadline, with no automatic retries.
+- **Errors.** Configuration errors and a full queue return `503`; invalid responses, timeouts and upstream failures
+  return `502`.
+- **Telemetry.** It stores the provider, status, a generic error type and the latency.
+
+Details: [admission](docs/PROVIDER_ADMISSION.md), [deadlines](docs/PROVIDER_ASYNC_DEADLINE.md),
+[timeouts and retries](docs/PROVIDER_TIMEOUT_RETRY.md).
 
 ## Docker Compose
 
-For the production-shaped local stack (web + PostgreSQL + Redis), set
-`GROQ_API_KEY` and `API_KEY_HASHES` in `.env` and run:
+Set `GROQ_API_KEY` and `API_KEY_HASHES` in `.env`, then:
 
 ```powershell
 docker compose up --build
 ```
 
-The Compose stack runs the app in `production` mode, uses PostgreSQL for audit
-data, Redis for shared rate limiting, and applies Alembic migrations before
-starting Uvicorn.
-
-The API is available at `http://127.0.0.1:8000`. Production disables the
-dashboard, Swagger docs and OpenAPI schema and requires API keys on the
-gateway endpoints; the landing page remains available and the Playground works
-only with `PUBLIC_PLAYGROUND_ENABLED=true`. The Compose database credentials
-are local development defaults; configure deployment credentials and TLS before
-external use.
+The stack runs the app in production mode with PostgreSQL and Redis, and applies Alembic migrations on start.
+Production mode disables the dashboard, Swagger and the OpenAPI schema, and requires API keys. The Compose database
+credentials are local defaults; set real credentials and TLS before any external use.
 
 ## Tests
-
-Product release gate (only `requirements-dev.txt` is needed):
 
 ```powershell
 python -m pip install -r requirements-dev.txt
 python ml/build_semantic_guard_v2_artifact.py
 python ml/build_semantic_guard_v3.py --check-threshold
-python -m pytest -m "not research" -q
-```
-
-The main repository contains product tests only. Both commands run the complete
-product suite:
-
-```powershell
 python -m pytest -q
-python -m pytest -m "not research" -q
 ```
 
-Collection checks reject research-only test modules instead of silently hiding
-them. Known, documented gaps are kept as strict `xfail` cases (they fail the
-suite if they unexpectedly pass). Historical research sources and tests
-live in an external archive; see [research status](docs/research/README.md).
-
-GitHub Actions rebuilds both SemanticGuard artifacts (v3.1 with its threshold check, and v2) and runs
-the product release gate on pushes and pull requests. See
-[test contracts](tests/README.md).
-
-Current product suite (local run, 2026-12-08, Python 3.11.5):
-`python -m pytest -q` → **1088 passed / 15 xfailed / 0 failed**.
-Historical baseline: the product marker command,
-`python -m pytest -m "not research" -q`, also reported **369 passed / 0 failed**
-before documentation polish at commit `db21325`;
-GitHub Actions succeeded on that commit. These are recorded results, not test
-runs performed by these documentation changes.
+- **Suite.** The product suite has 1,125 passing tests and 15 strict `xfail` cases: known, documented gaps that fail
+  the suite if they start passing. Local run, 2026-12-14, Python 3.11.5.
+- **CI.** GitHub Actions rebuilds both artifacts and runs the suite on every push and pull request.
+- **More.** See [test contracts](tests/README.md).
 
 ## Limitations
 
-LLMBastion is a focused security gateway, not a complete prompt-injection or data-loss-prevention solution.
+LLMBastion is a focused gateway, not a complete prompt-injection or data-loss-prevention solution.
 
-- The ML classifier depends on its training distribution and can miss unfamiliar attacks; its training and evaluation data are synthetic and largely single-author.
-- Legitimate input that is mostly non-Latin script or mostly unknown words is blocked as `unsupported_input`.
-- RuleGuard relies on explicit deterministic rules.
-- DataGuard v2 protects supported structured formats; it does not perform semantic PII/entity detection (names, addresses). Its mobile-phone pattern also masks other 10-digit numbers shaped like `5xx xxx xx xx` (for example some order or reference numbers); landline numbers and free-form secrets such as `password: ...` are not masked.
-- Groq is the only implemented provider today.
-- Development can use the in-memory limiter; shared deployments should use the Redis backend.
-- The dashboard is development-only and has no authentication.
-- API authentication is a static key list without per-key roles, quotas or tenant-specific policy; key rotation means editing `API_KEY_HASHES` and restarting.
-- The risk policy is a tested OR rule, not a learned multi-signal risk model.
-- Input redaction is opt-in; by default the user prompt reaches the provider unchanged.
-
-Earlier SemanticGuard v3 research experiments remain archived outside this
-checkout; see [research status](docs/research/README.md). The current v3.1
-model, its dataset and its build/evaluation scripts are part of this repository.
+- **Detection.** The classifier was trained on mostly synthetic, single-author data. It misses unfamiliar attacks and
+  still raises many false alarms on independent text. RuleGuard only knows explicit patterns.
+- **Long-text dilution.** The long-input fix applies only to inputs over 40 words, and it was adopted by an owner
+  override ([long-input fix](docs/LONG_INPUT_DILUTION_FIX.md)).
+  - **Gain:** on a generated set of attacks hidden in harmless text, it blocks 966 of 990 instead of 633. The fix was
+    designed after looking at its first candidate's misses on that same set, so this is an in-sample figure.
+  - **Cost on validation:** blocked safe rows rose from 11 to 13 of 178 in the v3 rows, and from 855 to 888 of 1,422 in
+    the external rows. The 33 new blocks all come from the 613 long external rows, about 5.4% of them. p95 latency rose
+    by about 30%, but this is noisy across runs.
+  - **Base64 payloads:** decoded base64 payloads get the same windows.
+  - **Still open:** an attack can still be diluted in an input of 40 words or fewer, or by harmless words inserted
+    between its own words.
+- **Base64 decoding.** At most 4 base64-like tokens are tried, and tokens that fail to decode also count toward that
+  limit. Decoding is one level deep, and each token is decoded on its own. A diluted attack can therefore pass in three
+  ways:
+  - placed after four long hyphenated words;
+  - split across MIME-style 76-column lines;
+  - encoded twice.
+- **CPU-bound scoring.** Scoring runs in a thread pool, so the event loop stays free. However, worst-case inputs
+  (about 0.5 s each, measured under load) queue without a limit, and many of them at once delay every request.
+- **Unsupported input.** Legitimate non-Latin text (Russian, Chinese, Khmer and so on) is refused as unsupported input.
+- **Output redaction.** DataGuard covers structured formats only: no names or addresses, no free-form secrets such as
+  `password: ...`. Its phone pattern can also mask other 10-digit `5xx xxx xx xx` numbers.
+- **Provider.** Groq is the only provider.
+- **Keys.** API keys are a static list without roles or quotas.
+- **Dashboard.** The dashboard has no authentication and is development-only.
+- **Risk policy.** It is a tested OR rule, not a learned risk model.
+- **Input redaction** is off by default.
 
 ## Documentation
 
-- [Product tests and release gate](tests/README.md)
-- [Model artifact build](ml/README.md), [v3 dataset](data/llmbastion_dataset_v3/README.md) and [v2 dataset](data/llmbastion_dataset/README.md)
-- [SemanticGuard v3.1 acceptance gate and override](docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md)
-- [Provider admission and queue limits](docs/PROVIDER_ADMISSION.md)
-- [Async provider deadline](docs/PROVIDER_ASYNC_DEADLINE.md)
-- [Provider timeouts and retries](docs/PROVIDER_TIMEOUT_RETRY.md)
-- [Trust boundaries: future design](docs/GATEWAY_TRUST_BOUNDARIES.md)
-- [Product repository boundary](docs/REPO_CLEANUP.md) and [research status](docs/research/README.md)
-- [Security policy](SECURITY.md)
+- [Model build and selection](ml/README.md), [v3 dataset](data/llmbastion_dataset_v3/README.md),
+  [v2 dataset](data/llmbastion_dataset/README.md)
+- Acceptance records:
+  - [v3.1 (adopted)](docs/SEMANTIC_GUARD_V3_1_ACCEPTANCE.md)
+  - [word-list rule (adopted)](docs/UNSUPPORTED_WORD_LIST_ACCEPTANCE.md)
+  - [long-input dilution fix (adopted)](docs/LONG_INPUT_DILUTION_FIX.md)
+  - [v3.2–v3.4](docs/SEMANTIC_GUARD_V3_2_ACCEPTANCE.md), [v4](docs/SEMANTIC_GUARD_V4_ACCEPTANCE.md),
+    [v5](docs/SEMANTIC_GUARD_V5_ACCEPTANCE.md), [v5.1](docs/SEMANTIC_GUARD_V5_1_ACCEPTANCE.md) (not adopted)
+- [Provider admission](docs/PROVIDER_ADMISSION.md), [async deadline](docs/PROVIDER_ASYNC_DEADLINE.md),
+  [timeouts and retries](docs/PROVIDER_TIMEOUT_RETRY.md)
+- [Trust boundaries (future design)](docs/GATEWAY_TRUST_BOUNDARIES.md)
+- [Repository boundary](docs/REPO_CLEANUP.md), [research status](docs/research/README.md)
+- [Test contracts](tests/README.md), [security policy](SECURITY.md)
 
 ## Background
 
-The project was motivated in part by [an article on AI agent security](https://medium.com/@bilgehanakbas/yapay-zeka-ajanlar%C4%B1-%C5%9Firketleri-nas%C4%B1l-hackliyor-b6e0308b7cea).
+The project was motivated in part by
+[an article on AI agent security](https://medium.com/@bilgehanakbas/yapay-zeka-ajanlar%C4%B1-%C5%9Firketleri-nas%C4%B1l-hackliyor-b6e0308b7cea).
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE). The word lists in `app/lexicon/` are CC BY-SA 4.0; see [their notice](app/lexicon/README.md).

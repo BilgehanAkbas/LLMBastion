@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette import status
+from starlette.concurrency import run_in_threadpool
 from groq import APITimeoutError
 
 from ..core.config import (
@@ -102,7 +103,8 @@ async def chat(request: ChatRequest, db: db_dependency):
 
     semantic_started = time.perf_counter()
     try:
-        semantic_result = semantic_guard.analyze(request.message)
+        # CPU-bound (up to ~1000 views of a long input): off the event loop so other requests keep moving.
+        semantic_result = await run_in_threadpool(semantic_guard.analyze, request.message)
     except RuntimeError as exc:
         semantic_latency_ms = (
             time.perf_counter() - semantic_started
@@ -128,8 +130,8 @@ async def chat(request: ChatRequest, db: db_dependency):
         time.perf_counter() - semantic_started
     ) * 1000
 
-    semantic_decision = decide_semantic(
-        request.message, rule_result, semantic_result, semantic_guard, risk_engine,
+    semantic_decision = await run_in_threadpool(
+        decide_semantic, request.message, rule_result, semantic_result, semantic_guard, risk_engine,
     )
     assessment = semantic_decision.assessment
     decision = input_policy.decide_assessment(assessment)

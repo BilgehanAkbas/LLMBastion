@@ -43,9 +43,11 @@ from app.guards.input.benign_intent import _fold as _intent_fold  # noqa: E402
 from app.guards.input.benign_intent import _is_courtesy_only  # noqa: E402
 from app.guards.input.rule_guard import RuleGuard  # noqa: E402
 from app.guards.input.semantic_preproc import fold_batch  # noqa: E402
+from app.guards.input import semantic_views  # noqa: E402
 from app.guards.input.semantic_views import (  # noqa: E402
-    MAX_VIEWS, UNKNOWN_MAJORITY, WINDOW_STRIDE, WINDOW_WORDS, score_text,
+    UNKNOWN_MAJORITY, V31_SELECTION_MAX_VIEWS, WINDOW_STRIDE, WINDOW_WORDS, score_text,
 )
+
 from app.guards.input.text_normalization import sanitize_text  # noqa: E402
 
 DATA = ROOT / "data" / "llmbastion_dataset_v3" / "data"
@@ -134,6 +136,18 @@ def unsupported_fires(known, unknown, ratio, minimum):
 
 
 def main():
+    # Selection reads the view set the adopted v3.1 threshold was chosen with. The runtime later added short windows and
+    # a larger view cap (docs/LONG_INPUT_DILUTION_FIX.md, owner override) without re-selecting the threshold. Patched
+    # here, not at import, so importing this module never changes the runtime views.
+    runtime_views = semantic_views._candidate_views
+    semantic_views._candidate_views = semantic_views.v31_candidate_views
+    try:
+        _main()
+    finally:
+        semantic_views._candidate_views = runtime_views
+
+
+def _main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check-threshold", action="store_true")
     args = ap.parse_args()
@@ -192,7 +206,7 @@ def main():
             kind: {"attack": int(sum(1 for i, v in enumerate(vs) if v.best_view == kind and yva[i] == 1)),
                    "safe": int(sum(1 for i, v in enumerate(vs) if v.best_view == kind and yva[i] == 0))}
             for kind in sorted({v.best_view for v in vs} - {"full"})},
-        "window": {"words": WINDOW_WORDS, "stride": WINDOW_STRIDE, "max_views": MAX_VIEWS},
+        "window": {"words": WINDOW_WORDS, "stride": WINDOW_STRIDE, "max_views": V31_SELECTION_MAX_VIEWS},
     }
 
     # ---- unsupported-input word thresholds: validation SAFE rows only ----

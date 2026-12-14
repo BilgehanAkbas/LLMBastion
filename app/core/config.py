@@ -186,7 +186,6 @@ if SEMANTIC_GUARD_VERSION not in {"v2", "v3"}:
 SEMANTIC_THRESHOLDS = {"v2": 0.51, "v3": 0.4943}
 SEMANTIC_THRESHOLD = SEMANTIC_THRESHOLDS[SEMANTIC_GUARD_VERSION]
 
-
 # Unsupported-input rule (app/guards/input/semantic_decision.py). The text is refused when
 #  * no word is in the model's word vocabulary (and it is not courtesy), or
 #  * at least UNSUPPORTED_UNKNOWN_WORD_MIN alphabetic words (courtesy words excluded) are unknown
@@ -197,3 +196,10 @@ SEMANTIC_THRESHOLD = SEMANTIC_THRESHOLDS[SEMANTIC_GUARD_VERSION]
 UNSUPPORTED_UNKNOWN_WORD_RATIO = 0.6
 UNSUPPORTED_UNKNOWN_WORD_MIN = 2
 UNSUPPORTED_FOREIGN_SCRIPT_RATIO = 0.3
+
+# When on, the Turkish/English word lists in app/lexicon/ (4+ letters only) can RESCUE a message from the
+# unsupported-input rule: at least one word is known and at most one word is in neither the vocabulary nor the lists
+# (semantic_decision.WORD_LIST_MAX_UNLISTED); otherwise the v3.1 rule applies unchanged, so padding an attack with list
+# words does not help. Scores and decoded views are unaffected. On by default
+# since its final measurement (docs/UNSUPPORTED_WORD_LIST_ACCEPTANCE.md); UNSUPPORTED_WORD_LIST=false restores v3.1.
+UNSUPPORTED_WORD_LIST = _env_bool("UNSUPPORTED_WORD_LIST", True)
